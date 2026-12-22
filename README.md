@@ -13,24 +13,16 @@
 
 ---
 
-## 🔑 Highlight: Smart LMS Auto Login
-
-Click **Auto Login** in the popup header to skip manual logins on `lms.ssn.edu.in`:
-
-- Save your **College Email** + **LMS Password** (with Show/Hide toggle)
-- **Pause / Resume** anytime with one click
-- **Stops after 5 failed attempts** and pops up an **Update Email & Password** prompt
-- Automatically pauses on **CAPTCHA, Cloudflare, MFA, SSO, or locked accounts**
-
----
-
 ## ✨ Key Features
 
-- 🔄 **Auto Sync:** Updates every 15 min (configurable `5`–`60` min) with live UI refresh
-- 🎯 **Smart Filtering:** Detects assignments & quizzes, skips holidays/lectures/meetings
-- 📊 **3D Dashboard:** Stats, search, course & deadline filters, **Done / Restore** tracking
-- 🔔 **Deadline Alerts:** Defaults to **6h, 3h, and 1h** before due (customizable, no duplicates)
-- 🖱️ **Clickable Notifications:** Opens the assignment URL (or SSN LMS Calendar if omitted)
+| Feature | Description |
+| :--- | :--- |
+| 🔑 **Smart Auto Login** | Save **Email + Password** in the popup, **Pause / Resume** anytime, stops after **5 failed attempts** with an update popup, and pauses on CAPTCHA/MFA/SSO. |
+| 🔄 **Auto Sync** | Syncs your SSN Moodle calendar every **15 min** (configurable `5`–`60` min) with live UI refresh. |
+| 🎯 **Smart Filtering** | Detects assignments & quizzes automatically and skips holidays, lectures & meetings. |
+| 📊 **3D Dashboard** | Summary tiles, instant search, course & deadline filters, and **Done / Restore** tracking. |
+| 🔔 **Deadline Alerts** | Defaults to **6h, 3h, and 1h** before due time — customizable with duplicate prevention. |
+| 🖱️ **Clickable Notifications** | Opens the direct assignment URL (or SSN LMS Calendar when the feed omits one). |
 
 ---
 
