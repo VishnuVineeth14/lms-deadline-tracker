@@ -16,6 +16,17 @@
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lms.ssn.edu.in/*"
+      ],
+      "js": [
+        "content/auto-login.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_title": "SSN Assignment Reminder",
     "default_popup": "popup/popup.html",

@@ -33,6 +33,32 @@ const els = {
   diagSkipped: document.getElementById('diagSkipped'),
   diagDelta: document.getElementById('diagDelta'),
   errorDetail: document.getElementById('errorDetail'),
+  // Auto Login elements
+  pwdPolicyBadge: document.getElementById('pwdPolicyBadge'),
+  autoLoginForm: document.getElementById('autoLoginForm'),
+  autoLoginToggle: document.getElementById('autoLoginToggle'),
+  autoLoginConsent: document.getElementById('autoLoginConsent'),
+  collegeEmailInput: document.getElementById('collegeEmailInput'),
+  lastPwdDateInput: document.getElementById('lastPwdDateInput'),
+  alLastUpdated: document.getElementById('alLastUpdated'),
+  alExpectedExpiry: document.getElementById('alExpectedExpiry'),
+  alDaysRemaining: document.getElementById('alDaysRemaining'),
+  alLoginStatus: document.getElementById('alLoginStatus'),
+  alProgressFill: document.getElementById('alProgressFill'),
+  alPolicyDetail: document.getElementById('alPolicyDetail'),
+  alStatusNote: document.getElementById('alStatusNote'),
+  saveAutoLoginBtn: document.getElementById('saveAutoLoginBtn'),
+  testLoginBtn: document.getElementById('testLoginBtn'),
+  updateCredsBtn: document.getElementById('updateCredsBtn'),
+  resetLockBtn: document.getElementById('resetLockBtn'),
+  clearCredsBtn: document.getElementById('clearCredsBtn'),
+  updateCredsDrawer: document.getElementById('updateCredsDrawer'),
+  openLmsPwdBtn: document.getElementById('openLmsPwdBtn'),
+  openChromePmBtn: document.getElementById('openChromePmBtn'),
+  confirmPwdChanged: document.getElementById('confirmPwdChanged'),
+  confirmPwdUpdateBtn: document.getElementById('confirmPwdUpdateBtn'),
+  cancelUpdateDrawerBtn: document.getElementById('cancelUpdateDrawerBtn'),
+  autoLoginFeedback: document.getElementById('autoLoginFeedback'),
 };
 
 let currentSettingsState = null;
@@ -449,6 +475,136 @@ async function handleClear() {
   }
 }
 
+// ---- Secure Auto Login UI Helpers ----
+function formatShortDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+function isoToDateInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function renderAutoLogin(al, { syncInputs = true } = {}) {
+  if (!al) return;
+  const policy = al.passwordPolicy || {};
+
+  if (syncInputs) {
+    els.autoLoginToggle.checked = Boolean(al.enabled);
+    els.autoLoginConsent.checked = Boolean(al.consentGiven);
+    els.collegeEmailInput.value = al.collegeEmail || '';
+    els.lastPwdDateInput.value = isoToDateInput(al.lastPasswordUpdatedAt);
+  }
+
+  const badgeClass = {
+    up_to_date: 'success',
+    password_change_approaching: 'warning',
+    password_expiry_expected: 'error',
+    password_update_required: 'error',
+  }[policy.status] || 'idle';
+  els.pwdPolicyBadge.textContent = policy.label || 'Password update required';
+  els.pwdPolicyBadge.className = `status-pill ${badgeClass}`;
+
+  els.alLastUpdated.textContent = formatShortDate(policy.lastUpdatedAt) || 'Not recorded';
+  els.alExpectedExpiry.textContent = formatShortDate(policy.expectedExpiryAt) || 'Not set';
+  els.alDaysRemaining.textContent =
+    policy.daysRemaining === null || policy.daysRemaining === undefined
+      ? '—'
+      : `${policy.daysRemaining} day${policy.daysRemaining === 1 ? '' : 's'}`;
+  els.alLoginStatus.textContent = al.statusLabel || 'Disabled';
+
+  const pct = Number.isFinite(policy.progressPercent) ? policy.progressPercent : 0;
+  els.alProgressFill.style.width = `${pct}%`;
+  els.alProgressFill.className = `pwd-progress-fill ${
+    policy.status === 'password_change_approaching'
+      ? 'approaching'
+      : policy.status === 'password_expiry_expected' || policy.status === 'password_update_required'
+        ? 'expired'
+        : ''
+  }`.trim();
+  els.alPolicyDetail.textContent =
+    policy.detail || 'The 42-day cycle is an estimate — SSN LMS responses determine actual expiry.';
+
+  els.resetLockBtn.classList.toggle('hidden', !al.autoSubmitPaused);
+
+  if (al.autoSubmitPaused || al.loginStatus === 'network_error' || al.loginStatus === 'server_unavailable') {
+    setBanner(
+      els.autoLoginFeedback,
+      al.lastStatusMessage || 'Auto Login is currently paused.',
+      al.autoSubmitPaused ? 'warning' : 'error'
+    );
+  } else if (al.loginStatus === 'authenticated') {
+    setBanner(els.alStatusNote, al.lastStatusMessage || 'Authenticated on SSN LMS.', 'success');
+  } else {
+    setBanner(els.alStatusNote, '', 'info');
+  }
+}
+
+async function loadAutoLoginState({ syncInputs = true } = {}) {
+  const res = await sendMessage({ type: 'GET_AUTO_LOGIN_STATE' });
+  if (res.ok && res.autoLogin) {
+    renderAutoLogin(res.autoLogin, { syncInputs });
+  }
+}
+
+async function handleSaveAutoLogin(e) {
+  e.preventDefault();
+  const enabled = els.autoLoginToggle.checked;
+  const consentGiven = els.autoLoginConsent.checked;
+  const collegeEmail = els.collegeEmailInput.value.trim();
+  const rawDate = els.lastPwdDateInput.value;
+
+  if (enabled && !consentGiven) {
+    setBanner(
+      els.autoLoginFeedback,
+      'Please check the consent box before enabling Auto Login.',
+      'warning'
+    );
+    return;
+  }
+
+  let lastPasswordUpdatedAt = null;
+  if (rawDate) {
+    const parsed = new Date(`${rawDate}T09:00:00`);
+    if (!Number.isNaN(parsed.getTime())) {
+      lastPasswordUpdatedAt = parsed.toISOString();
+    }
+  }
+
+  const res = await sendMessage({
+    type: 'SAVE_AUTO_LOGIN_SETTINGS',
+    enabled,
+    consentGiven,
+    collegeEmail,
+    lastPasswordUpdatedAt,
+  });
+
+  if (res.ok && res.autoLogin) {
+    renderAutoLogin(res.autoLogin, { syncInputs: true });
+    setBanner(
+      els.autoLoginFeedback,
+      enabled
+        ? 'Auto Login saved! Sign in once on SSN LMS so Chrome Password Manager stores your password securely.'
+        : 'Auto Login settings saved (currently disabled).',
+      'success'
+    );
+  } else {
+    setBanner(els.autoLoginFeedback, res.error || 'Could not save Auto Login settings.', 'error');
+  }
+}
+
 // Live-refresh diagnostics immediately whenever background auto-sync updates storage.
 if (chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -456,8 +612,90 @@ if (chrome.storage?.onChanged) {
     if (changes.syncMeta || changes.assignments || changes.calendarUrl) {
       loadState({ syncInputs: false });
     }
+    if (changes.autoLoginState) {
+      loadAutoLoginState({ syncInputs: false });
+    }
   });
 }
+
+els.autoLoginForm.addEventListener('submit', handleSaveAutoLogin);
+
+els.testLoginBtn.addEventListener('click', async () => {
+  const res = await sendMessage({ type: 'TEST_AUTO_LOGIN' });
+  if (res.ok) {
+    setBanner(
+      els.autoLoginFeedback,
+      'Opened SSN LMS login page in a new tab to test Auto Login.',
+      'info'
+    );
+  } else {
+    if (res.autoLogin) renderAutoLogin(res.autoLogin, { syncInputs: false });
+    setBanner(els.autoLoginFeedback, res.error || 'Auto Login cannot run right now.', 'warning');
+  }
+});
+
+els.updateCredsBtn.addEventListener('click', () => {
+  els.updateCredsDrawer.classList.toggle('hidden');
+  els.confirmPwdChanged.checked = false;
+});
+
+els.cancelUpdateDrawerBtn.addEventListener('click', () => {
+  els.updateCredsDrawer.classList.add('hidden');
+  els.confirmPwdChanged.checked = false;
+});
+
+els.openLmsPwdBtn.addEventListener('click', () => {
+  sendMessage({ type: 'OPEN_LMS_PASSWORD_CHANGE' });
+});
+
+els.openChromePmBtn.addEventListener('click', () => {
+  sendMessage({ type: 'OPEN_CHROME_PASSWORD_MANAGER' });
+});
+
+els.confirmPwdUpdateBtn.addEventListener('click', async () => {
+  if (!els.confirmPwdChanged.checked) {
+    setBanner(
+      els.autoLoginFeedback,
+      'Check the confirmation box only after you successfully changed your password on SSN LMS.',
+      'warning'
+    );
+    return;
+  }
+  const res = await sendMessage({ type: 'CONFIRM_PASSWORD_UPDATED', confirmed: true });
+  if (res.ok && res.autoLogin) {
+    els.updateCredsDrawer.classList.add('hidden');
+    els.confirmPwdChanged.checked = false;
+    renderAutoLogin(res.autoLogin, { syncInputs: true });
+    setBanner(
+      els.autoLoginFeedback,
+      '42-day password timer reset! Auto Login is ready with your updated Chrome-saved password.',
+      'success'
+    );
+  } else {
+    setBanner(els.autoLoginFeedback, res.error || 'Could not update password timestamp.', 'error');
+  }
+});
+
+els.resetLockBtn.addEventListener('click', async () => {
+  const res = await sendMessage({ type: 'RESET_AUTO_LOGIN_LOCK' });
+  if (res.ok && res.autoLogin) {
+    renderAutoLogin(res.autoLogin, { syncInputs: false });
+    setBanner(els.autoLoginFeedback, 'Pause lock cleared. Auto Login will run on your next LMS visit.', 'info');
+  }
+});
+
+els.clearCredsBtn.addEventListener('click', async () => {
+  const confirmed = window.confirm(
+    'Clear your saved college email, Auto Login consent, and 42-day password metadata? (To also remove the password from Chrome itself, open Chrome Password Manager.)'
+  );
+  if (!confirmed) return;
+  const res = await sendMessage({ type: 'CLEAR_AUTO_LOGIN_CREDENTIALS' });
+  if (res.ok && res.autoLogin) {
+    els.updateCredsDrawer.classList.add('hidden');
+    renderAutoLogin(res.autoLogin, { syncInputs: true });
+    setBanner(els.autoLoginFeedback, 'Auto Login metadata cleared and disabled.', 'info');
+  }
+});
 
 els.toggleVisibilityBtn.addEventListener('click', () => {
   const showing = els.calendarUrlInput.type === 'text';
@@ -491,3 +729,4 @@ els.addRuleBtn.addEventListener('click', () => {
 });
 
 loadState({ syncInputs: true });
+loadAutoLoginState({ syncInputs: true });

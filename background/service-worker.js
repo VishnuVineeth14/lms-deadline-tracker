@@ -41,6 +41,21 @@ import {
   sendAssignmentNotification,
 } from '../services/notification-service.js';
 import { buildNotificationPayload } from '../services/reminder-service.js';
+import {
+  LMS_LOGIN_URL,
+  LMS_CHANGE_PASSWORD_URL,
+  buildPasswordExpiredNotification,
+} from '../services/password-policy-service.js';
+import {
+  getAutoLoginState,
+  setAutoLoginState,
+  clearAutoLoginState,
+  buildAutoLoginView,
+  validateCollegeEmail,
+  canAttemptAutoLogin,
+  classifyAuthPage,
+  checkAndSendPasswordExpiryWarnings,
+} from '../services/auto-login-service.js';
 import { validateCalendarUrl, isTrustedLmsUrl, redactSensitiveUrl } from '../utils/link-extractor.js';
 
 /** @type {Promise<any> | null} */
@@ -263,6 +278,229 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ ok: true });
         break;
       }
+
+      // ---- Secure Auto Login & 42-Day Password Policy Handlers ----
+      case 'GET_AUTO_LOGIN_STATE': {
+        const state = await getAutoLoginState();
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(state) });
+        break;
+      }
+      case 'SAVE_AUTO_LOGIN_SETTINGS': {
+        const current = await getAutoLoginState();
+        const wantEnabled = Boolean(message.enabled);
+        const consentGiven = Boolean(message.consentGiven);
+        const emailRaw = message.collegeEmail ?? current.collegeEmail;
+
+        if (wantEnabled && !consentGiven) {
+          sendResponse({
+            ok: false,
+            error: 'Please check the consent box before enabling Auto Login.',
+          });
+          break;
+        }
+
+        let validatedEmail = current.collegeEmail;
+        if (emailRaw || wantEnabled) {
+          const check = validateCollegeEmail(emailRaw);
+          if (!check.valid) {
+            sendResponse({ ok: false, error: check.error });
+            break;
+          }
+          validatedEmail = check.email;
+        }
+
+        const nextLastUpdated =
+          typeof message.lastPasswordUpdatedAt === 'string' && message.lastPasswordUpdatedAt
+            ? message.lastPasswordUpdatedAt
+            : current.lastPasswordUpdatedAt;
+
+        const updated = await setAutoLoginState({
+          enabled: wantEnabled,
+          consentGiven,
+          consentAcceptedAt: consentGiven ? current.consentAcceptedAt || new Date().toISOString() : null,
+          collegeEmail: validatedEmail,
+          lastPasswordUpdatedAt: nextLastUpdated,
+          loginStatus: wantEnabled ? (current.autoSubmitPaused ? current.loginStatus : 'ready') : 'disabled',
+          lastStatusMessage: wantEnabled
+            ? current.autoSubmitPaused
+              ? current.lastStatusMessage
+              : 'Ready for Auto Login using Chrome Password Manager.'
+            : 'Auto Login is disabled.',
+        });
+
+        if (wantEnabled) {
+          await checkAndSendPasswordExpiryWarnings();
+        }
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(updated) });
+        break;
+      }
+      case 'CONFIRM_PASSWORD_UPDATED': {
+        if (!message.confirmed) {
+          sendResponse({
+            ok: false,
+            error: 'Please confirm that you successfully changed your password on SSN LMS first.',
+          });
+          break;
+        }
+        const current = await getAutoLoginState();
+        const nowIso = new Date().toISOString();
+        const updated = await setAutoLoginState({
+          lastPasswordUpdatedAt: nowIso,
+          autoSubmitPaused: false,
+          pauseReason: null,
+          expiryWarningsSent: {},
+          loginStatus: current.enabled ? 'ready' : 'disabled',
+          lastStatusMessage: current.enabled
+            ? 'Password change confirmed. 42-day timer reset and Auto Login resumed.'
+            : 'Password change confirmed. 42-day timer reset.',
+        });
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(updated) });
+        break;
+      }
+      case 'RESET_AUTO_LOGIN_LOCK': {
+        const current = await getAutoLoginState();
+        const updated = await setAutoLoginState({
+          autoSubmitPaused: false,
+          pauseReason: null,
+          loginStatus: current.enabled ? 'ready' : 'disabled',
+          lastStatusMessage: current.enabled
+            ? 'Auto Login lock cleared and ready for next visit.'
+            : 'Auto Login is disabled.',
+        });
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(updated) });
+        break;
+      }
+      case 'CLEAR_AUTO_LOGIN_CREDENTIALS': {
+        const cleared = await clearAutoLoginState();
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(cleared) });
+        break;
+      }
+      case 'TEST_AUTO_LOGIN': {
+        const state = await getAutoLoginState();
+        const gate = canAttemptAutoLogin(state);
+        if (!gate.allowed) {
+          sendResponse({ ok: false, error: gate.reason, autoLogin: buildAutoLoginView(state) });
+          break;
+        }
+        await chrome.tabs.create({ url: LMS_LOGIN_URL });
+        sendResponse({ ok: true, autoLogin: buildAutoLoginView(state) });
+        break;
+      }
+      case 'OPEN_LMS_PASSWORD_CHANGE': {
+        if (isTrustedLmsUrl(LMS_CHANGE_PASSWORD_URL)) {
+          await chrome.tabs.create({ url: LMS_CHANGE_PASSWORD_URL });
+        }
+        sendResponse({ ok: true });
+        break;
+      }
+      case 'OPEN_CHROME_PASSWORD_MANAGER': {
+        await chrome.tabs.create({
+          url: 'chrome://password-manager/passwords?q=lms.ssn.edu.in',
+        });
+        sendResponse({ ok: true });
+        break;
+      }
+      case 'AUTO_LOGIN_MARK_ATTEMPT': {
+        await setAutoLoginState({
+          loginStatus: 'attempting',
+          lastAttemptAt: new Date().toISOString(),
+          lastStatusMessage: 'Submitting saved Chrome Password Manager credentials…',
+        });
+        sendResponse({ ok: true });
+        break;
+      }
+      case 'EVALUATE_LMS_PAGE': {
+        const state = await getAutoLoginState();
+        const result = classifyAuthPage(message.snapshot || {});
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        // Only update persisted status & notify when Auto Login is configured or authenticated.
+        if (result.kind === 'already_authenticated') {
+          await setAutoLoginState({
+            loginStatus: 'authenticated',
+            lastAuthenticatedAt: nowIso,
+            autoSubmitPaused: false,
+            pauseReason: null,
+            lastStatusMessage: 'Authenticated on SSN LMS.',
+          });
+          sendResponse({
+            ok: true,
+            kind: result.kind,
+            shouldAutoSubmit: false,
+            showBanner: false,
+          });
+          break;
+        }
+
+        if (!state.enabled || !state.consentGiven) {
+          sendResponse({
+            ok: true,
+            kind: result.kind,
+            shouldAutoSubmit: false,
+            showBanner: false,
+          });
+          break;
+        }
+
+        if (result.shouldPause) {
+          const alreadyNotified =
+            result.shouldNotifyExpired && state.loginStatus === result.kind && state.autoSubmitPaused;
+
+          await setAutoLoginState({
+            loginStatus: result.kind,
+            autoSubmitPaused: true,
+            pauseReason: result.kind,
+            lastStatusMessage: result.message,
+          });
+
+          if (result.shouldNotifyExpired && !alreadyNotified) {
+            const payload = buildPasswordExpiredNotification(result.kind, now);
+            await sendAssignmentNotification(payload).catch(() => {});
+          }
+
+          sendResponse({
+            ok: true,
+            kind: result.kind,
+            shouldAutoSubmit: false,
+            showBanner: true,
+            message: result.message,
+          });
+          break;
+        }
+
+        if (result.kind === 'network_error' || result.kind === 'server_unavailable') {
+          await setAutoLoginState({
+            loginStatus: result.kind,
+            lastStatusMessage: result.message,
+          });
+          sendResponse({
+            ok: true,
+            kind: result.kind,
+            shouldAutoSubmit: false,
+            showBanner: true,
+            message: result.message,
+          });
+          break;
+        }
+
+        if (result.kind === 'login_page') {
+          const gate = canAttemptAutoLogin(state);
+          sendResponse({
+            ok: true,
+            kind: result.kind,
+            shouldAutoSubmit: gate.allowed,
+            collegeEmail: gate.allowed ? state.collegeEmail : '',
+            showBanner: !gate.allowed,
+            message: gate.allowed ? '' : gate.reason,
+          });
+          break;
+        }
+
+        sendResponse({ ok: true, kind: result.kind, shouldAutoSubmit: false, showBanner: false });
+        break;
+      }
+
       default:
         sendResponse({ ok: false, error: 'Unknown extension message.' });
     }
@@ -297,6 +535,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
         await syncAutoSyncAlarm();
       }
       await runReminderCheck();
+      await checkAndSendPasswordExpiryWarnings();
     })().catch(() => {});
   }
 });
@@ -322,11 +561,14 @@ chrome.notifications.onClosed.addListener((notificationId) => {
  */
 chrome.runtime.onInstalled.addListener(() => {
   ensureAlarmsAndRecover({ onOverdueSync: performSync }).catch(() => {});
+  checkAndSendPasswordExpiryWarnings().catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarmsAndRecover({ onOverdueSync: performSync }).catch(() => {});
+  checkAndSendPasswordExpiryWarnings().catch(() => {});
 });
 
 // Idempotent recovery whenever Chrome wakes the worker (also catches up overdue syncs).
 ensureAlarmsAndRecover({ onOverdueSync: performSync }).catch(() => {});
+checkAndSendPasswordExpiryWarnings().catch(() => {});

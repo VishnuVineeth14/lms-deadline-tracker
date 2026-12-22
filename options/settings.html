@@ -214,6 +214,118 @@
         <div id="errorDetail" class="feedback error hidden"></div>
       </section>
 
+      <section class="card" id="autoLoginCard">
+        <div class="card-header-row">
+          <div class="section-title-row no-margin">
+            <span class="step-num">5</span>
+            <div>
+              <h2>Secure LMS Auto Login</h2>
+              <p class="section-sub">Optional Chrome Password Manager sign-in with 42-day expiry tracking</p>
+            </div>
+          </div>
+          <span id="pwdPolicyBadge" class="status-pill idle">Password update required</span>
+        </div>
+
+        <div class="security-callout">
+          <strong>Zero plaintext password storage:</strong> Your password is never saved in <code>chrome.storage</code>.
+          Chrome's native Password Manager stores it using your OS keychain/credential manager, and this extension only tracks your email, consent, and 42-day change reminder metadata.
+        </div>
+
+        <form id="autoLoginForm" class="prefs-form" novalidate>
+          <div class="pref-card">
+            <div class="pref-row">
+              <div class="pref-meta">
+                <div class="pref-name">Enable Auto Login on SSN LMS</div>
+                <div class="pref-desc">Automatically submits your Chrome-saved password once per visit when on the login page</div>
+              </div>
+              <label class="switch" aria-label="Enable Auto Login">
+                <input id="autoLoginToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="pref-divider"></div>
+
+            <div class="pref-row">
+              <label class="consent-row" for="autoLoginConsent">
+                <input id="autoLoginConsent" type="checkbox" />
+                <span>I consent to this extension attempting automatic sign-in on <code>https://lms.ssn.edu.in/</code> using credentials managed by Chrome's Password Manager. It will pause immediately on wrong/expired passwords, CAPTCHA, MFA, or SSO challenges.</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="al-inputs-grid">
+            <div>
+              <label for="collegeEmailInput" class="label">College Email</label>
+              <input id="collegeEmailInput" class="text-field" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+            </div>
+            <div>
+              <label for="lastPwdDateInput" class="label">Last Password Change Date (optional)</label>
+              <input id="lastPwdDateInput" class="text-field" type="date" />
+            </div>
+          </div>
+
+          <dl class="diag-grid">
+            <div class="diag-item">
+              <dt>Last password update</dt>
+              <dd id="alLastUpdated">Not recorded</dd>
+            </div>
+            <div class="diag-item">
+              <dt>Expected change (+42d)</dt>
+              <dd id="alExpectedExpiry">Not set</dd>
+            </div>
+            <div class="diag-item accent-blue">
+              <dt>Days remaining (est.)</dt>
+              <dd id="alDaysRemaining">—</dd>
+            </div>
+            <div class="diag-item">
+              <dt>Current login status</dt>
+              <dd id="alLoginStatus">Disabled</dd>
+            </div>
+          </dl>
+
+          <div class="pwd-progress-wrap">
+            <div class="pwd-progress-bar">
+              <div id="alProgressFill" class="pwd-progress-fill" style="width: 0%;"></div>
+            </div>
+            <p id="alPolicyDetail" class="pwd-progress-note">The 42-day cycle is an estimate — SSN LMS responses always determine actual expiry.</p>
+          </div>
+
+          <div id="alStatusNote" class="feedback hidden" role="status" aria-live="polite"></div>
+
+          <div class="button-row">
+            <button id="saveAutoLoginBtn" type="submit" class="btn-primary">Save Auto Login Settings</button>
+            <button id="testLoginBtn" type="button" class="btn-secondary">Test Login</button>
+            <button id="updateCredsBtn" type="button" class="btn-secondary">Update Credentials</button>
+            <button id="resetLockBtn" type="button" class="btn-secondary hidden">Reset Pause Lock</button>
+            <button id="clearCredsBtn" type="button" class="btn-danger">Clear Credentials</button>
+          </div>
+        </form>
+
+        <div id="updateCredsDrawer" class="update-drawer hidden">
+          <h3>Secure Password Update Workflow</h3>
+          <ol class="update-steps">
+            <li>Change your password on the official SSN LMS page first.</li>
+            <li>Update your saved password inside Chrome's native Password Manager.</li>
+            <li>Confirm below to reset your 42-day timer and resume Auto Login.</li>
+          </ol>
+          <div class="button-row compact">
+            <button id="openLmsPwdBtn" type="button" class="btn-secondary">1. Open SSN LMS Password Page</button>
+            <button id="openChromePmBtn" type="button" class="btn-secondary">2. Open Chrome Password Manager</button>
+          </div>
+          <label class="consent-row confirm-box" for="confirmPwdChanged">
+            <input id="confirmPwdChanged" type="checkbox" />
+            <span>I confirm that I successfully changed my password on SSN LMS (and updated Chrome Password Manager).</span>
+          </label>
+          <div class="button-row compact">
+            <button id="confirmPwdUpdateBtn" type="button" class="btn-primary">3. Confirm &amp; Reset 42-Day Timer</button>
+            <button id="cancelUpdateDrawerBtn" type="button" class="btn-secondary">Cancel</button>
+          </div>
+        </div>
+
+        <div id="autoLoginFeedback" class="feedback hidden" role="status" aria-live="polite"></div>
+      </section>
+
       <section class="card privacy-card">
         <div class="section-title-row">
           <span class="step-num shield">

@@ -7,7 +7,7 @@
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-1d4ed8?style=flat-square&logo=googlechrome&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-16a34a?style=flat-square)
 ![Cross Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-475569?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-49%20Passing-16a34a?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-57%20Passing-16a34a?style=flat-square)
 
 [Quick Start](#-quick-start) • [Features](#-features) • [LMS Setup](#-get-your-ssn-lms-calendar-url) • [Notifications](#-enable-desktop-notifications) • [Troubleshooting](#-troubleshooting)
 
@@ -28,6 +28,7 @@
 | 🖱️ **Clickable Alerts** | Opens the direct Moodle assignment URL — or the verified **SSN LMS Calendar** page when the `.ics` feed omits a link (never fakes URLs). |
 | ✅ **Completion Tracking** | Mark assignments **Done** or **Restore** anytime; completion state persists across calendar re-syncs. |
 | 🧪 **Safe Test Notification** | Preview a real desktop banner from Settings without adding fake data to your dashboard. |
+| 🔑 **Secure Auto Login** | Optional single-submit sign-in using **Chrome's native Password Manager** (zero plaintext passwords stored) with **42-day expiry reminders** (`7d / 3d / 1d`), anti-lockout pausing on wrong/expired passwords, and manual pause on CAPTCHA/MFA/SSO. |
 | 🔐 **100% Local & Private** | All data stays in `chrome.storage.local`. Tokens are masked, never logged, and zero external servers or CDNs are used. |
 
 ### 🎨 Urgency Indicators
@@ -129,12 +130,13 @@ lms-deadline-tracker/
 ├── .gitignore               # Blocks OS files, secrets & personal .ics exports
 ├── README.md                # Documentation & setup guide
 ├── assets/icons/            # 16px, 48px, 128px PNG extension icons
-├── background/              # Service worker (sync, alarms, click handlers)
+├── background/              # Service worker (sync, alarms, click handlers, auto-login guard)
+├── content/                 # Scoped https://lms.ssn.edu.in/* auto-login detector
 ├── popup/                   # Dashboard UI (stats, search, filters, cards)
-├── options/                 # Settings UI (URL, rules, diagnostics, test alert)
-├── services/                # Storage, calendar, assignment, reminder, notification, scheduler
+├── options/                 # Settings UI (URL, rules, auto-login, diagnostics, test alert)
+├── services/                # Storage, calendar, assignment, reminder, notification, scheduler, auto-login & 42-day policy
 ├── utils/                   # RFC 5545 ICS parser, date/TZ utils, link validator
-└── tests/                   # 49 automated tests + sanitized .ics fixtures
+└── tests/                   # 57 automated tests + sanitized .ics fixtures
 ```
 
 ---
@@ -147,7 +149,7 @@ Requires **Node.js 20+** (works on Windows PowerShell/CMD, macOS, and Linux — 
 node --test
 ```
 
-**49 tests** covering: ICS parsing (folded lines, escapes, `TZID`, `VTIMEZONE`, `RRULE`, malformed/HTML feeds) • deadline & all-day dates • Moodle detection & non-assignment filtering • search/course/deadline filters • 500-event bulk performance • URL validation & token redaction • fetch error classification • 6h/3h/1h reminders & anti-spam recovery • delta sync, overdue catch-up, duplicate prevention & notification clicks.
+**57 tests** covering: ICS parsing (folded lines, escapes, `TZID`, `VTIMEZONE`, `RRULE`, malformed/HTML feeds) • deadline & all-day dates • Moodle detection & non-assignment filtering • search/course/deadline filters • 500-event bulk performance • URL validation & token redaction • fetch error classification • 6h/3h/1h reminders & anti-spam recovery • delta sync, overdue catch-up, duplicate prevention & notification clicks • **Auto Login & 42-day password policy** (consent, zero plaintext storage, expiry warnings, wrong vs expired distinction, CAPTCHA/Cloudflare/MFA/SSO/locked-account pausing).
 
 ---
 
