@@ -1,0 +1,493 @@
+import { formatSyncTimestamp } from '../utils/date-utils.js';
+
+const els = {
+  headerLivePill: document.getElementById('headerLivePill'),
+  headerLiveText: document.getElementById('headerLiveText'),
+  configuredBox: document.getElementById('configuredBox'),
+  maskedUrlPreview: document.getElementById('maskedUrlPreview'),
+  urlForm: document.getElementById('urlForm'),
+  calendarUrlInput: document.getElementById('calendarUrlInput'),
+  toggleVisibilityBtn: document.getElementById('toggleVisibilityBtn'),
+  saveSyncBtn: document.getElementById('saveSyncBtn'),
+  saveOnlyBtn: document.getElementById('saveOnlyBtn'),
+  syncNowBtn: document.getElementById('syncNowBtn'),
+  clearBtn: document.getElementById('clearBtn'),
+  feedbackBanner: document.getElementById('feedbackBanner'),
+  prefsForm: document.getElementById('prefsForm'),
+  autoSyncToggle: document.getElementById('autoSyncToggle'),
+  syncIntervalSelect: document.getElementById('syncIntervalSelect'),
+  notificationsToggle: document.getElementById('notificationsToggle'),
+  reminderRulesList: document.getElementById('reminderRulesList'),
+  addRuleBtn: document.getElementById('addRuleBtn'),
+  savePrefsBtn: document.getElementById('savePrefsBtn'),
+  checkRemindersBtn: document.getElementById('checkRemindersBtn'),
+  testNotifBtn: document.getElementById('testNotifBtn'),
+  prefsFeedback: document.getElementById('prefsFeedback'),
+  statusBadge: document.getElementById('statusBadge'),
+  diagLastSuccess: document.getElementById('diagLastSuccess'),
+  diagNextAutoSync: document.getElementById('diagNextAutoSync'),
+  diagNextReminder: document.getElementById('diagNextReminder'),
+  diagLastAttempt: document.getElementById('diagLastAttempt'),
+  diagTotalEvents: document.getElementById('diagTotalEvents'),
+  diagAssignments: document.getElementById('diagAssignments'),
+  diagSkipped: document.getElementById('diagSkipped'),
+  diagDelta: document.getElementById('diagDelta'),
+  errorDetail: document.getElementById('errorDetail'),
+};
+
+let currentSettingsState = null;
+let isBusy = false;
+
+function sendMessage(payload) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(payload, (response) => {
+      if (chrome.runtime.lastError) {
+        resolve({ ok: false, error: chrome.runtime.lastError.message });
+        return;
+      }
+      resolve(response || { ok: false, error: 'No response from background worker.' });
+    });
+  });
+}
+
+function setBanner(el, message, tone = 'info') {
+  if (!message) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.textContent = message;
+  el.className = `feedback ${tone}`;
+}
+
+function setBusy(busy) {
+  isBusy = busy;
+  els.saveSyncBtn.disabled = busy;
+  els.saveOnlyBtn.disabled = busy;
+  els.syncNowBtn.disabled = busy || !currentSettingsState?.hasCalendarUrl;
+  els.clearBtn.disabled = busy;
+  els.savePrefsBtn.disabled = busy;
+  els.checkRemindersBtn.disabled = busy;
+  els.testNotifBtn.disabled = busy;
+}
+
+function renderReminderRules(rules) {
+  els.reminderRulesList.textContent = '';
+  const list = Array.isArray(rules) && rules.length > 0
+    ? rules
+    : [
+        { id: 'rem-6h', minutesBefore: 360, enabled: true },
+        { id: 'rem-3h', minutesBefore: 180, enabled: true },
+        { id: 'rem-1h', minutesBefore: 60, enabled: true },
+      ];
+
+  list.forEach((rule, index) => {
+    const row = document.createElement('div');
+    row.className = 'rule-item';
+    row.dataset.ruleId = rule.id || `rem-${index}`;
+
+    const labelWrap = document.createElement('div');
+    labelWrap.className = 'rule-label-wrap';
+
+    const switchLabel = document.createElement('label');
+    switchLabel.className = 'switch';
+    switchLabel.setAttribute('aria-label', `Toggle reminder ${index + 1}`);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'rule-enabled';
+    checkbox.checked = rule.enabled !== false;
+
+    const slider = document.createElement('span');
+    slider.className = 'slider';
+    switchLabel.append(checkbox, slider);
+
+    const text = document.createElement('span');
+    text.className = 'rule-name';
+    text.textContent = `Reminder #${index + 1}`;
+    labelWrap.append(switchLabel, text);
+
+    const controls = document.createElement('div');
+    controls.className = 'rule-controls';
+
+    const valueInput = document.createElement('input');
+    valueInput.type = 'number';
+    valueInput.min = '1';
+    valueInput.max = '10080';
+    valueInput.className = 'rule-input rule-value';
+
+    const unitSelect = document.createElement('select');
+    unitSelect.className = 'rule-input rule-unit';
+    unitSelect.append(new Option('hours', 'hours'), new Option('min', 'minutes'));
+
+    if (rule.minutesBefore % 60 === 0) {
+      valueInput.value = String(rule.minutesBefore / 60);
+      unitSelect.value = 'hours';
+    } else {
+      valueInput.value = String(rule.minutesBefore);
+      unitSelect.value = 'minutes';
+    }
+
+    const suffix = document.createElement('span');
+    suffix.textContent = 'before due';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-remove-rule';
+    removeBtn.title = 'Remove reminder';
+    removeBtn.setAttribute('aria-label', 'Remove reminder');
+    removeBtn.textContent = '×';
+    removeBtn.disabled = list.length <= 1;
+    removeBtn.addEventListener('click', () => {
+      const updated = collectReminderRules().filter((_, i) => i !== index);
+      if (updated.length > 0) renderReminderRules(updated);
+    });
+
+    controls.append(valueInput, unitSelect, suffix, removeBtn);
+    row.append(labelWrap, controls);
+    els.reminderRulesList.append(row);
+  });
+}
+
+function collectReminderRules() {
+  const rows = Array.from(els.reminderRulesList.querySelectorAll('.rule-item'));
+  return rows.map((row, index) => {
+    const enabled = row.querySelector('.rule-enabled').checked;
+    const rawVal = Number.parseInt(row.querySelector('.rule-value').value, 10);
+    const unit = row.querySelector('.rule-unit').value;
+    const minutesBefore = unit === 'hours' ? rawVal * 60 : rawVal;
+    return {
+      id: row.dataset.ruleId || `rem-${index}`,
+      enabled,
+      minutesBefore: Number.isFinite(minutesBefore) ? minutesBefore : Number.NaN,
+    };
+  });
+}
+
+function renderDeltaChips(delta) {
+  const d = delta || { added: 0, updated: 0, deleted: 0 };
+  els.diagDelta.textContent = '';
+
+  const mk = (cls, text) => {
+    const s = document.createElement('span');
+    s.className = `delta-chip ${cls}`;
+    s.textContent = text;
+    return s;
+  };
+  els.diagDelta.append(
+    mk('add', `+${d.added || 0} new`),
+    mk('upd', `~${d.updated || 0} upd`),
+    mk('del', `-${d.deleted || 0} del`)
+  );
+}
+
+function renderState(settingsState, { syncInputs = true } = {}) {
+  currentSettingsState = settingsState;
+  const hasUrl = Boolean(settingsState?.hasCalendarUrl);
+  const meta = settingsState?.syncMeta || {};
+  const prefs = settingsState?.settings || {};
+
+  els.configuredBox.classList.toggle('hidden', !hasUrl);
+  els.clearBtn.classList.toggle('hidden', !hasUrl);
+  els.syncNowBtn.disabled = isBusy || !hasUrl;
+  els.maskedUrlPreview.textContent = settingsState?.maskedCalendarUrl || '';
+
+  if (syncInputs) {
+    els.autoSyncToggle.checked = prefs.autoSyncEnabled !== false;
+    els.syncIntervalSelect.value = String(prefs.syncIntervalMinutes || 15);
+    if (els.syncIntervalSelect.value !== String(prefs.syncIntervalMinutes || 15)) {
+      els.syncIntervalSelect.value = '15';
+    }
+    els.notificationsToggle.checked = prefs.notificationsEnabled !== false;
+    renderReminderRules(prefs.reminderRules);
+  }
+
+  const status = !hasUrl ? 'idle' : meta.status || 'idle';
+  const labels = {
+    idle: hasUrl ? 'Ready to sync' : 'Not configured',
+    syncing: 'Syncing…',
+    success: meta.calendarEmpty ? 'Synced (Empty)' : 'Synced',
+    error: 'Sync failed',
+  };
+  els.statusBadge.textContent = labels[status] || 'Idle';
+  els.statusBadge.className = `status-pill ${status}`;
+
+  // Header live status pill
+  els.headerLivePill.className = `header-pill ${status}`;
+  if (!hasUrl) {
+    els.headerLiveText.textContent = 'Not connected';
+  } else if (status === 'syncing') {
+    els.headerLiveText.textContent = 'Syncing now…';
+  } else if (status === 'error') {
+    els.headerLiveText.textContent = 'Sync error';
+  } else if (prefs.autoSyncEnabled !== false && meta.nextAutoSyncAt) {
+    els.headerLiveText.textContent = `Auto-sync ON • Next ${formatSyncTimestamp(meta.nextAutoSyncAt)}`;
+  } else if (prefs.autoSyncEnabled !== false) {
+    els.headerLiveText.textContent = `Auto-sync ON (${prefs.syncIntervalMinutes || 15}m)`;
+  } else {
+    els.headerLiveText.textContent = 'Manual sync mode';
+  }
+
+  els.diagLastSuccess.textContent = formatSyncTimestamp(meta.lastSuccessAt);
+  els.diagNextAutoSync.textContent =
+    hasUrl && prefs.autoSyncEnabled !== false && meta.nextAutoSyncAt
+      ? formatSyncTimestamp(meta.nextAutoSyncAt)
+      : hasUrl && prefs.autoSyncEnabled === false
+        ? 'Disabled'
+        : 'Not scheduled';
+  els.diagNextReminder.textContent = meta.nextReminderAt
+    ? formatSyncTimestamp(meta.nextReminderAt)
+    : 'None scheduled';
+  els.diagLastAttempt.textContent = meta.lastSyncAt ? formatSyncTimestamp(meta.lastSyncAt) : 'Never';
+  els.diagTotalEvents.textContent = String(meta.totalEventsParsed || 0);
+  els.diagAssignments.textContent = String(meta.assignmentsDetected || 0);
+  els.diagSkipped.textContent = String(meta.nonAssignmentsSkipped || 0);
+  renderDeltaChips(meta.lastDelta);
+
+  if (meta.status === 'error' && meta.lastError) {
+    els.errorDetail.textContent = meta.lastError;
+    els.errorDetail.classList.remove('hidden');
+  } else {
+    els.errorDetail.classList.add('hidden');
+    els.errorDetail.textContent = '';
+  }
+}
+
+async function loadState({ syncInputs = true } = {}) {
+  const res = await sendMessage({ type: 'GET_SETTINGS_STATE' });
+  if (res.ok) {
+    renderState(res, { syncInputs });
+  } else {
+    setBanner(els.feedbackBanner, res.error || 'Could not load saved settings.', 'error');
+  }
+}
+
+async function handleSaveUrl(syncNow) {
+  if (isBusy) return;
+  const rawUrl = els.calendarUrlInput.value.trim();
+
+  if (!rawUrl) {
+    setBanner(els.feedbackBanner, 'Paste your exported SSN LMS calendar URL first.', 'warning');
+    return;
+  }
+
+  setBusy(true);
+  setBanner(els.feedbackBanner, syncNow ? 'Saving URL and syncing calendar…' : 'Saving URL…', 'info');
+
+  const res = await sendMessage({
+    type: 'SAVE_CALENDAR_URL',
+    url: rawUrl,
+    syncNow,
+  });
+
+  setBusy(false);
+
+  if (res.settingsState) {
+    renderState(res.settingsState, { syncInputs: false });
+  }
+
+  if (res.ok) {
+    els.calendarUrlInput.value = '';
+    els.calendarUrlInput.type = 'password';
+    els.toggleVisibilityBtn.textContent = 'Show';
+
+    if (syncNow) {
+      const meta = res.syncMeta || res.settingsState?.syncMeta || {};
+      if (meta.calendarEmpty) {
+        setBanner(els.feedbackBanner, 'Calendar URL saved and synced, but 0 events were found.', 'warning');
+      } else {
+        setBanner(
+          els.feedbackBanner,
+          `Synced successfully: ${meta.assignmentsDetected || 0} assignment(s) found from ${meta.totalEventsParsed || 0} event(s).`,
+          'success'
+        );
+      }
+    } else {
+      setBanner(els.feedbackBanner, 'Calendar URL saved securely in local Chrome storage.', 'success');
+    }
+  } else {
+    setBanner(els.feedbackBanner, res.error || 'Could not save or sync the calendar URL.', 'error');
+  }
+}
+
+async function handleManualSync() {
+  if (isBusy || !currentSettingsState?.hasCalendarUrl) return;
+  setBusy(true);
+  setBanner(els.feedbackBanner, 'Syncing calendar from SSN LMS…', 'info');
+
+  const res = await sendMessage({ type: 'SYNC_NOW' });
+  const fresh = await sendMessage({ type: 'GET_SETTINGS_STATE' });
+  setBusy(false);
+
+  if (fresh.ok) renderState(fresh, { syncInputs: false });
+
+  if (res.ok) {
+    const meta = res.syncMeta || {};
+    const d = meta.lastDelta || { added: 0, updated: 0, deleted: 0 };
+    if (meta.calendarEmpty) {
+      setBanner(els.feedbackBanner, 'Sync complete: the calendar feed currently has 0 events.', 'warning');
+    } else {
+      setBanner(
+        els.feedbackBanner,
+        `Sync complete: ${meta.assignmentsDetected || 0} assignment(s) (+${d.added || 0} new, ~${d.updated || 0} updated, -${d.deleted || 0} removed).`,
+        'success'
+      );
+    }
+  } else {
+    setBanner(els.feedbackBanner, res.error || 'Synchronization failed.', 'error');
+  }
+}
+
+async function handleSavePreferences(e) {
+  e.preventDefault();
+  if (isBusy) return;
+
+  const collectedRules = collectReminderRules();
+  const invalidRule = collectedRules.find(
+    (r) => !Number.isFinite(r.minutesBefore) || r.minutesBefore < 1 || r.minutesBefore > 10080
+  );
+  if (invalidRule) {
+    setBanner(
+      els.prefsFeedback,
+      'Each reminder must be between 1 minute and 7 days (168 hours) before the deadline.',
+      'warning'
+    );
+    return;
+  }
+
+  const seenMinutes = new Set();
+  for (const r of collectedRules) {
+    if (seenMinutes.has(r.minutesBefore)) {
+      setBanner(
+        els.prefsFeedback,
+        'Duplicate reminder times found. Please choose unique intervals before saving.',
+        'warning'
+      );
+      return;
+    }
+    seenMinutes.add(r.minutesBefore);
+  }
+
+  const settings = {
+    autoSyncEnabled: els.autoSyncToggle.checked,
+    syncIntervalMinutes: Number.parseInt(els.syncIntervalSelect.value, 10) || 15,
+    notificationsEnabled: els.notificationsToggle.checked,
+    reminderRules: collectedRules,
+  };
+
+  setBusy(true);
+  const res = await sendMessage({ type: 'SAVE_PREFERENCES', settings });
+  setBusy(false);
+
+  if (res.ok && res.settingsState) {
+    renderState(res.settingsState, { syncInputs: true });
+    setBanner(els.prefsFeedback, 'Preferences saved and Chrome alarms rescheduled.', 'success');
+  } else {
+    setBanner(els.prefsFeedback, res.error || 'Could not save preferences.', 'error');
+  }
+}
+
+async function handleCheckRemindersNow() {
+  if (isBusy) return;
+  setBusy(true);
+  const res = await sendMessage({ type: 'CHECK_REMINDERS_NOW' });
+  setBusy(false);
+
+  if (res.settingsState) {
+    renderState(res.settingsState, { syncInputs: false });
+  }
+  if (res.ok) {
+    const r = res.reminderResult || {};
+    setBanner(
+      els.prefsFeedback,
+      `Reminder check finished: ${r.sentCount || 0} notification(s) sent, ${r.suppressedCount || 0} older missed reminder(s) skipped.`,
+      'info'
+    );
+  } else {
+    setBanner(els.prefsFeedback, res.error || 'Reminder check failed.', 'error');
+  }
+}
+
+async function handleSendTestNotification() {
+  if (isBusy) return;
+  setBusy(true);
+  const res = await sendMessage({ type: 'SEND_TEST_NOTIFICATION' });
+  setBusy(false);
+
+  if (res.ok) {
+    setBanner(
+      els.prefsFeedback,
+      `Test notification sent! No fake assignment was added to your dashboard. Clicking it opens ${res.preview?.targetUrl || 'SSN LMS Calendar'}.`,
+      'success'
+    );
+  } else {
+    setBanner(
+      els.prefsFeedback,
+      res.error || 'Could not display test notification. Check Chrome notification permissions in your OS settings (Windows or macOS).',
+      'error'
+    );
+  }
+}
+
+async function handleClear() {
+  if (isBusy) return;
+  const confirmed = window.confirm(
+    'Remove your saved SSN LMS calendar URL, stored assignments, and reminder history from this device?'
+  );
+  if (!confirmed) return;
+
+  setBusy(true);
+  const res = await sendMessage({ type: 'CLEAR_CALENDAR_URL' });
+  setBusy(false);
+
+  if (res.ok && res.settingsState) {
+    els.calendarUrlInput.value = '';
+    renderState(res.settingsState, { syncInputs: false });
+    setBanner(els.feedbackBanner, 'Saved calendar URL and stored data have been removed.', 'info');
+  } else {
+    setBanner(els.feedbackBanner, res.error || 'Could not clear stored data.', 'error');
+  }
+}
+
+// Live-refresh diagnostics immediately whenever background auto-sync updates storage.
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.syncMeta || changes.assignments || changes.calendarUrl) {
+      loadState({ syncInputs: false });
+    }
+  });
+}
+
+els.toggleVisibilityBtn.addEventListener('click', () => {
+  const showing = els.calendarUrlInput.type === 'text';
+  els.calendarUrlInput.type = showing ? 'password' : 'text';
+  els.toggleVisibilityBtn.textContent = showing ? 'Show' : 'Hide';
+});
+
+els.urlForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  handleSaveUrl(true);
+});
+
+els.saveOnlyBtn.addEventListener('click', () => handleSaveUrl(false));
+els.syncNowBtn.addEventListener('click', handleManualSync);
+els.clearBtn.addEventListener('click', handleClear);
+els.prefsForm.addEventListener('submit', handleSavePreferences);
+els.checkRemindersBtn.addEventListener('click', handleCheckRemindersNow);
+els.testNotifBtn.addEventListener('click', handleSendTestNotification);
+els.addRuleBtn.addEventListener('click', () => {
+  const current = collectReminderRules().filter(
+    (r) => Number.isFinite(r.minutesBefore) && r.minutesBefore >= 1
+  );
+  if (current.length >= 6) {
+    setBanner(els.prefsFeedback, 'You can configure up to 6 reminder timings.', 'warning');
+    return;
+  }
+  const used = new Set(current.map((r) => r.minutesBefore));
+  const candidateMinutes = [1440, 720, 360, 180, 120, 60, 30, 15].find((m) => !used.has(m)) || 30;
+  current.push({ id: `rem-${Date.now()}`, minutesBefore: candidateMinutes, enabled: true });
+  renderReminderRules(current);
+});
+
+loadState({ syncInputs: true });
