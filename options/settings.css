@@ -939,6 +939,24 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.saved-pwd-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--green-soft);
+  border: 1px solid var(--green-border);
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
 .button-row.compact {
   margin-top: 2px;
 }

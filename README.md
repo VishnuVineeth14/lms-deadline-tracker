@@ -28,7 +28,7 @@
 | 🖱️ **Clickable Alerts** | Opens the direct Moodle assignment URL — or the verified **SSN LMS Calendar** page when the `.ics` feed omits a link (never fakes URLs). |
 | ✅ **Completion Tracking** | Mark assignments **Done** or **Restore** anytime; completion state persists across calendar re-syncs. |
 | 🧪 **Safe Test Notification** | Preview a real desktop banner from Settings without adding fake data to your dashboard. |
-| 🔑 **Secure Auto Login** | Optional single-submit sign-in using **Chrome's native Password Manager** (zero plaintext passwords stored) with **42-day expiry reminders** (`7d / 3d / 1d`), anti-lockout pausing on wrong/expired passwords, and manual pause on CAPTCHA/MFA/SSO. |
+| 🔑 **Auto Login & Pause** | One-click **Auto Login** panel right inside the popup (and Settings) with **Email + Password**, **Pause / Resume** control, **5-failed-attempt expiry detection** (shows an update popup), and pauses cleanly on CAPTCHA, MFA, SSO, or locked accounts. |
 | 🔐 **100% Local & Private** | All data stays in `chrome.storage.local`. Tokens are masked, never logged, and zero external servers or CDNs are used. |
 
 ### 🎨 Urgency Indicators
@@ -168,10 +168,11 @@ node --test
 
 ## 🔐 Privacy & Security
 
-- **Local-only:** Calendar URL, assignments, preferences, and reminder history stay exclusively in `chrome.storage.local`.
-- **Masked & redacted:** Auth tokens are hidden in Settings, excluded from the dashboard, redacted from errors, and never logged.
-- **No passwords or backends:** Read-only ICS feed only; zero third-party servers, trackers, or CDNs.
-- **Strict scope:** Only `storage`, `alarms`, `notifications`, and `tabs` permissions; navigation locked to `https://lms.ssn.edu.in/*`.
+- **Local-only storage (`chrome.storage.local`):** Your calendar URL, assignments, preferences, reminder history, and optional Auto Login email/password are stored strictly in **`chrome.storage.local`** on this device only (never `chrome.storage.sync`, never sent to any backend server, and never written to console logs).
+- **Honest password-storage note:** While `chrome.storage.local` keeps your Auto Login credentials **strictly local to your device** and off all external servers, it is **not** hardware/OS-keychain encrypted (anyone with local access to your Chrome profile folder can inspect extension storage). Avoid enabling Auto Login on shared or public computers, and use **Pause Auto Login** or **Clear** whenever needed.
+- **Masked & redacted:** ICS auth tokens are hidden in Settings, excluded from the dashboard, and redacted from error messages. Password fields use masked inputs with Show/Hide toggles and are never returned to the dashboard UI after saving.
+- **No external backends:** Zero third-party servers, databases, trackers, or CDNs.
+- **Strict scope:** Only `storage`, `alarms`, `notifications`, and `tabs` permissions; content script & navigation locked strictly to `https://lms.ssn.edu.in/*`.
 
 ---
 

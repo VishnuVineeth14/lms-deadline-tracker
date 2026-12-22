@@ -35,29 +35,27 @@ const els = {
   errorDetail: document.getElementById('errorDetail'),
   // Auto Login elements
   pwdPolicyBadge: document.getElementById('pwdPolicyBadge'),
+  alUpdateAlertBox: document.getElementById('alUpdateAlertBox'),
+  alUpdateAlertText: document.getElementById('alUpdateAlertText'),
   autoLoginForm: document.getElementById('autoLoginForm'),
   autoLoginToggle: document.getElementById('autoLoginToggle'),
   autoLoginConsent: document.getElementById('autoLoginConsent'),
   collegeEmailInput: document.getElementById('collegeEmailInput'),
-  lastPwdDateInput: document.getElementById('lastPwdDateInput'),
+  lmsPasswordInput: document.getElementById('lmsPasswordInput'),
+  savedPwdBadge: document.getElementById('savedPwdBadge'),
+  toggleAlPwdBtn: document.getElementById('toggleAlPwdBtn'),
   alLastUpdated: document.getElementById('alLastUpdated'),
   alExpectedExpiry: document.getElementById('alExpectedExpiry'),
-  alDaysRemaining: document.getElementById('alDaysRemaining'),
+  alFailedAttempts: document.getElementById('alFailedAttempts'),
   alLoginStatus: document.getElementById('alLoginStatus'),
   alProgressFill: document.getElementById('alProgressFill'),
   alPolicyDetail: document.getElementById('alPolicyDetail'),
   alStatusNote: document.getElementById('alStatusNote'),
   saveAutoLoginBtn: document.getElementById('saveAutoLoginBtn'),
+  pauseAutoLoginBtn: document.getElementById('pauseAutoLoginBtn'),
   testLoginBtn: document.getElementById('testLoginBtn'),
-  updateCredsBtn: document.getElementById('updateCredsBtn'),
   resetLockBtn: document.getElementById('resetLockBtn'),
   clearCredsBtn: document.getElementById('clearCredsBtn'),
-  updateCredsDrawer: document.getElementById('updateCredsDrawer'),
-  openLmsPwdBtn: document.getElementById('openLmsPwdBtn'),
-  openChromePmBtn: document.getElementById('openChromePmBtn'),
-  confirmPwdChanged: document.getElementById('confirmPwdChanged'),
-  confirmPwdUpdateBtn: document.getElementById('confirmPwdUpdateBtn'),
-  cancelUpdateDrawerBtn: document.getElementById('cancelUpdateDrawerBtn'),
   autoLoginFeedback: document.getElementById('autoLoginFeedback'),
 };
 
@@ -500,13 +498,21 @@ function isoToDateInput(iso) {
 function renderAutoLogin(al, { syncInputs = true } = {}) {
   if (!al) return;
   const policy = al.passwordPolicy || {};
+  const maxAttempts = al.maxFailedAttempts || 5;
 
   if (syncInputs) {
     els.autoLoginToggle.checked = Boolean(al.enabled);
     els.autoLoginConsent.checked = Boolean(al.consentGiven);
     els.collegeEmailInput.value = al.collegeEmail || '';
-    els.lastPwdDateInput.value = isoToDateInput(al.lastPasswordUpdatedAt);
+    els.lmsPasswordInput.value = '';
+    els.lmsPasswordInput.type = 'password';
+    els.toggleAlPwdBtn.textContent = 'Show';
   }
+
+  els.savedPwdBadge.classList.toggle('hidden', !al.hasPassword);
+  els.lmsPasswordInput.placeholder = al.hasPassword
+    ? '•••••••• (leave blank to keep saved)'
+    : 'Enter LMS password';
 
   const badgeClass = {
     up_to_date: 'success',
@@ -514,16 +520,13 @@ function renderAutoLogin(al, { syncInputs = true } = {}) {
     password_expiry_expected: 'error',
     password_update_required: 'error',
   }[policy.status] || 'idle';
-  els.pwdPolicyBadge.textContent = policy.label || 'Password update required';
+  els.pwdPolicyBadge.textContent = policy.label || 'Not configured';
   els.pwdPolicyBadge.className = `status-pill ${badgeClass}`;
 
+  els.alLoginStatus.textContent = al.statusLabel || 'Disabled';
+  els.alFailedAttempts.textContent = `${al.failedLoginAttempts || 0} / ${maxAttempts}`;
   els.alLastUpdated.textContent = formatShortDate(policy.lastUpdatedAt) || 'Not recorded';
   els.alExpectedExpiry.textContent = formatShortDate(policy.expectedExpiryAt) || 'Not set';
-  els.alDaysRemaining.textContent =
-    policy.daysRemaining === null || policy.daysRemaining === undefined
-      ? '—'
-      : `${policy.daysRemaining} day${policy.daysRemaining === 1 ? '' : 's'}`;
-  els.alLoginStatus.textContent = al.statusLabel || 'Disabled';
 
   const pct = Number.isFinite(policy.progressPercent) ? policy.progressPercent : 0;
   els.alProgressFill.style.width = `${pct}%`;
@@ -535,13 +538,25 @@ function renderAutoLogin(al, { syncInputs = true } = {}) {
         : ''
   }`.trim();
   els.alPolicyDetail.textContent =
-    policy.detail || 'The 42-day cycle is an estimate — SSN LMS responses determine actual expiry.';
+    policy.detail || 'Auto Login pauses after 5 failed attempts and prompts you to update your credentials.';
 
-  els.resetLockBtn.classList.toggle('hidden', !al.autoSubmitPaused);
+  els.pauseAutoLoginBtn.textContent = al.manualPaused ? 'Resume Auto Login' : 'Pause Auto Login';
+  els.pauseAutoLoginBtn.className = al.manualPaused ? 'btn-primary' : 'btn-secondary';
+  els.pauseAutoLoginBtn.disabled = !al.enabled;
 
-  if (al.autoSubmitPaused || al.loginStatus === 'network_error' || al.loginStatus === 'server_unavailable') {
+  els.alUpdateAlertBox.classList.toggle('hidden', !al.showUpdatePopup);
+  if (al.showUpdatePopup) {
+    els.alUpdateAlertText.textContent =
+      al.lastStatusMessage || 'Auto Login failed 5 times. Please update your email and password below.';
+  }
+
+  els.resetLockBtn.classList.toggle('hidden', !al.autoSubmitPaused && (al.failedLoginAttempts || 0) === 0);
+
+  if (al.manualPaused && al.enabled) {
+    setBanner(els.alStatusNote, 'Auto Login is paused. It will not run until you click Resume Auto Login.', 'info');
+  } else if (al.autoSubmitPaused || al.loginStatus === 'network_error' || al.loginStatus === 'server_unavailable') {
     setBanner(
-      els.autoLoginFeedback,
+      els.alStatusNote,
       al.lastStatusMessage || 'Auto Login is currently paused.',
       al.autoSubmitPaused ? 'warning' : 'error'
     );
@@ -564,7 +579,7 @@ async function handleSaveAutoLogin(e) {
   const enabled = els.autoLoginToggle.checked;
   const consentGiven = els.autoLoginConsent.checked;
   const collegeEmail = els.collegeEmailInput.value.trim();
-  const rawDate = els.lastPwdDateInput.value;
+  const password = els.lmsPasswordInput.value;
 
   if (enabled && !consentGiven) {
     setBanner(
@@ -575,20 +590,12 @@ async function handleSaveAutoLogin(e) {
     return;
   }
 
-  let lastPasswordUpdatedAt = null;
-  if (rawDate) {
-    const parsed = new Date(`${rawDate}T09:00:00`);
-    if (!Number.isNaN(parsed.getTime())) {
-      lastPasswordUpdatedAt = parsed.toISOString();
-    }
-  }
-
   const res = await sendMessage({
     type: 'SAVE_AUTO_LOGIN_SETTINGS',
     enabled,
     consentGiven,
     collegeEmail,
-    lastPasswordUpdatedAt,
+    password,
   });
 
   if (res.ok && res.autoLogin) {
@@ -596,7 +603,7 @@ async function handleSaveAutoLogin(e) {
     setBanner(
       els.autoLoginFeedback,
       enabled
-        ? 'Auto Login saved! Sign in once on SSN LMS so Chrome Password Manager stores your password securely.'
+        ? 'Credentials saved locally in chrome.storage.local. Auto Login is ready!'
         : 'Auto Login settings saved (currently disabled).',
       'success'
     );
@@ -620,6 +627,26 @@ if (chrome.storage?.onChanged) {
 
 els.autoLoginForm.addEventListener('submit', handleSaveAutoLogin);
 
+els.toggleAlPwdBtn.addEventListener('click', () => {
+  const showing = els.lmsPasswordInput.type === 'text';
+  els.lmsPasswordInput.type = showing ? 'password' : 'text';
+  els.toggleAlPwdBtn.textContent = showing ? 'Show' : 'Hide';
+});
+
+els.pauseAutoLoginBtn.addEventListener('click', async () => {
+  const res = await sendMessage({ type: 'TOGGLE_PAUSE_AUTO_LOGIN' });
+  if (res.ok && res.autoLogin) {
+    renderAutoLogin(res.autoLogin, { syncInputs: false });
+    setBanner(
+      els.autoLoginFeedback,
+      res.autoLogin.manualPaused
+        ? 'Auto Login paused — it will not run until you resume it.'
+        : 'Auto Login resumed.',
+      'info'
+    );
+  }
+});
+
 els.testLoginBtn.addEventListener('click', async () => {
   const res = await sendMessage({ type: 'TEST_AUTO_LOGIN' });
   if (res.ok) {
@@ -634,66 +661,23 @@ els.testLoginBtn.addEventListener('click', async () => {
   }
 });
 
-els.updateCredsBtn.addEventListener('click', () => {
-  els.updateCredsDrawer.classList.toggle('hidden');
-  els.confirmPwdChanged.checked = false;
-});
-
-els.cancelUpdateDrawerBtn.addEventListener('click', () => {
-  els.updateCredsDrawer.classList.add('hidden');
-  els.confirmPwdChanged.checked = false;
-});
-
-els.openLmsPwdBtn.addEventListener('click', () => {
-  sendMessage({ type: 'OPEN_LMS_PASSWORD_CHANGE' });
-});
-
-els.openChromePmBtn.addEventListener('click', () => {
-  sendMessage({ type: 'OPEN_CHROME_PASSWORD_MANAGER' });
-});
-
-els.confirmPwdUpdateBtn.addEventListener('click', async () => {
-  if (!els.confirmPwdChanged.checked) {
-    setBanner(
-      els.autoLoginFeedback,
-      'Check the confirmation box only after you successfully changed your password on SSN LMS.',
-      'warning'
-    );
-    return;
-  }
-  const res = await sendMessage({ type: 'CONFIRM_PASSWORD_UPDATED', confirmed: true });
-  if (res.ok && res.autoLogin) {
-    els.updateCredsDrawer.classList.add('hidden');
-    els.confirmPwdChanged.checked = false;
-    renderAutoLogin(res.autoLogin, { syncInputs: true });
-    setBanner(
-      els.autoLoginFeedback,
-      '42-day password timer reset! Auto Login is ready with your updated Chrome-saved password.',
-      'success'
-    );
-  } else {
-    setBanner(els.autoLoginFeedback, res.error || 'Could not update password timestamp.', 'error');
-  }
-});
-
 els.resetLockBtn.addEventListener('click', async () => {
   const res = await sendMessage({ type: 'RESET_AUTO_LOGIN_LOCK' });
   if (res.ok && res.autoLogin) {
     renderAutoLogin(res.autoLogin, { syncInputs: false });
-    setBanner(els.autoLoginFeedback, 'Pause lock cleared. Auto Login will run on your next LMS visit.', 'info');
+    setBanner(els.autoLoginFeedback, 'Lock & failed attempt counter reset.', 'info');
   }
 });
 
 els.clearCredsBtn.addEventListener('click', async () => {
   const confirmed = window.confirm(
-    'Clear your saved college email, Auto Login consent, and 42-day password metadata? (To also remove the password from Chrome itself, open Chrome Password Manager.)'
+    'Clear your saved college email, password, and Auto Login state from local storage?'
   );
   if (!confirmed) return;
   const res = await sendMessage({ type: 'CLEAR_AUTO_LOGIN_CREDENTIALS' });
   if (res.ok && res.autoLogin) {
-    els.updateCredsDrawer.classList.add('hidden');
     renderAutoLogin(res.autoLogin, { syncInputs: true });
-    setBanner(els.autoLoginFeedback, 'Auto Login metadata cleared and disabled.', 'info');
+    setBanner(els.autoLoginFeedback, 'Saved credentials cleared and Auto Login disabled.', 'info');
   }
 });
 

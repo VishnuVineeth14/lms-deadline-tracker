@@ -1,13 +1,17 @@
 /**
  * 42-day password expiry policy engine for SSN Moodle LMS Auto Login.
  *
- * IMPORTANT: The 42-day calculation is strictly a reminder estimate.
- * The actual LMS response always determines whether a password has expired.
+ * NOTE:
+ * - Reaching 5 consecutive failed login attempts or an explicit LMS expiry
+ *   response marks the password as expired and pauses Auto Login.
+ * - Optional 42-day tracking remains available internally from the date
+ *   the user saved/updated their password.
  */
 
 import { isTrustedLmsUrl } from '../utils/link-extractor.js';
 
 export const PASSWORD_CYCLE_DAYS = 42;
+export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
 export const WARNING_THRESHOLDS_DAYS = Object.freeze([7, 3, 1]);
 export const LMS_LOGIN_URL = 'https://lms.ssn.edu.in/login/index.php';
 export const LMS_CHANGE_PASSWORD_URL = 'https://lms.ssn.edu.in/login/change_password.php';
@@ -16,29 +20,16 @@ export const LMS_HOME_URL = 'https://lms.ssn.edu.in/';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Evaluate the current password status from both the 42-day estimate
- * and any actual LMS response stored in `autoLoginState`.
- *
- * @param {{
- *   lastPasswordUpdatedAt?: string | null,
- *   loginStatus?: string,
- *   expiryWarningsSent?: Record<string, string>
- * }} autoLoginState
- * @param {Date} [now]
- * @returns {{
- *   status: 'up_to_date' | 'password_change_approaching' | 'password_expiry_expected' | 'password_update_required',
- *   label: string,
- *   detail: string,
- *   lastUpdatedAt: string | null,
- *   expectedExpiryAt: string | null,
- *   daysElapsed: number | null,
- *   daysRemaining: number | null,
- *   progressPercent: number,
- *   isEstimate: boolean
- * }}
+ * Evaluate the current password status from LMS responses, failed-attempt count,
+ * and the optional 42-day cycle starting from the last save/update date.
  */
 export function evaluatePasswordPolicy(autoLoginState = {}, now = new Date()) {
+  const failedAttempts = Number.isFinite(autoLoginState.failedLoginAttempts)
+    ? autoLoginState.failedLoginAttempts
+    : 0;
+  const expiredByAttempts = failedAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
   const lmsConfirmedExpired =
+    expiredByAttempts ||
     autoLoginState.loginStatus === 'expired_password' ||
     autoLoginState.loginStatus === 'password_change_required';
 
@@ -56,35 +47,43 @@ export function evaluatePasswordPolicy(autoLoginState = {}, now = new Date()) {
     expectedExpiryAt = new Date(expiryMs).toISOString();
     daysElapsed = Math.max(0, Math.floor((now.getTime() - lastMs) / DAY_MS));
     daysRemaining = Math.ceil((expiryMs - now.getTime()) / DAY_MS);
-    progressPercent = Math.max(0, Math.min(100, Math.round(((now.getTime() - lastMs) / (PASSWORD_CYCLE_DAYS * DAY_MS)) * 100)));
+    progressPercent = Math.max(
+      0,
+      Math.min(100, Math.round(((now.getTime() - lastMs) / (PASSWORD_CYCLE_DAYS * DAY_MS)) * 100))
+    );
   }
 
-  // Actual LMS response always takes priority over the 42-day estimate.
   if (lmsConfirmedExpired) {
     return {
       status: 'password_update_required',
       label: 'Password update required',
-      detail: 'SSN LMS reported that your password has expired or must be changed. Auto Login is paused until you update it.',
+      detail: expiredByAttempts
+        ? `Login failed ${failedAttempts} times. Password is treated as expired — please update your email and password.`
+        : 'SSN LMS reported that your password has expired or must be changed. Update your email and password to resume.',
       lastUpdatedAt,
       expectedExpiryAt,
       daysElapsed,
       daysRemaining,
       progressPercent: 100,
       isEstimate: false,
+      expiredByAttempts,
     };
   }
 
   if (!hasValidDate) {
     return {
-      status: 'password_update_required',
-      label: 'Password update required',
-      detail: 'Record when you last changed your SSN LMS password to start the 42-day reminder estimate.',
+      status: 'up_to_date',
+      label: autoLoginState.hasPassword ? 'Credentials saved' : 'Not configured',
+      detail: autoLoginState.hasPassword
+        ? 'Your credentials are saved locally in chrome.storage.local. Auto Login stops after 5 failed attempts.'
+        : 'Enter your SSN college email and LMS password to enable Auto Login.',
       lastUpdatedAt: null,
       expectedExpiryAt: null,
       daysElapsed: null,
       daysRemaining: null,
       progressPercent: 0,
       isEstimate: true,
+      expiredByAttempts: false,
     };
   }
 
@@ -92,13 +91,14 @@ export function evaluatePasswordPolicy(autoLoginState = {}, now = new Date()) {
     return {
       status: 'password_expiry_expected',
       label: 'Password expiry expected',
-      detail: `Estimated 42-day window passed (${Math.abs(daysRemaining)}d ago). Actual expiry is determined by SSN LMS.`,
+      detail: `Estimated 42-day cycle passed (${Math.abs(daysRemaining)}d ago). Actual expiry is determined by SSN LMS or 5 failed attempts.`,
       lastUpdatedAt,
       expectedExpiryAt,
       daysElapsed,
       daysRemaining: 0,
       progressPercent: 100,
       isEstimate: true,
+      expiredByAttempts: false,
     };
   }
 
@@ -106,13 +106,14 @@ export function evaluatePasswordPolicy(autoLoginState = {}, now = new Date()) {
     return {
       status: 'password_change_approaching',
       label: 'Password change approaching',
-      detail: `Estimated ${daysRemaining} day(s) remaining in the 42-day password cycle. Plan to update soon.`,
+      detail: `Estimated ${daysRemaining} day(s) remaining in the 42-day password cycle.`,
       lastUpdatedAt,
       expectedExpiryAt,
       daysElapsed,
       daysRemaining,
       progressPercent,
       isEstimate: true,
+      expiredByAttempts: false,
     };
   }
 
@@ -126,38 +127,20 @@ export function evaluatePasswordPolicy(autoLoginState = {}, now = new Date()) {
     daysRemaining,
     progressPercent,
     isEstimate: true,
+    expiredByAttempts: false,
   };
 }
 
-/**
- * Make a deduplication key for a password-expiry warning threshold.
- * Automatically resets when `lastPasswordUpdatedAt` changes.
- *
- * @param {string} lastPasswordUpdatedAt
- * @param {number} thresholdDays
- */
 export function makePasswordWarningKey(lastPasswordUpdatedAt, thresholdDays) {
   return `${lastPasswordUpdatedAt}::${thresholdDays}d`;
 }
 
-/**
- * Determine whether a 7-day, 3-day, or 1-day warning notification should be sent now.
- * Anti-spam: if multiple thresholds were crossed while offline, only emits the most urgent
- * threshold and returns older crossed keys to suppress.
- *
- * @param {Record<string, any>} autoLoginState
- * @param {Date} [now]
- * @returns {{
- *   dueWarning: { thresholdDays: number, daysRemaining: number, key: string, expectedExpiryAt: string } | null,
- *   suppressedKeys: string[],
- *   policy: ReturnType<typeof evaluatePasswordPolicy>
- * }}
- */
 export function evaluatePasswordWarnings(autoLoginState = {}, now = new Date()) {
   const policy = evaluatePasswordPolicy(autoLoginState, now);
 
   if (
     !autoLoginState.enabled ||
+    autoLoginState.manualPaused ||
     !policy.lastUpdatedAt ||
     policy.daysRemaining === null ||
     policy.status === 'password_update_required' ||
@@ -167,7 +150,6 @@ export function evaluatePasswordWarnings(autoLoginState = {}, now = new Date()) 
   }
 
   const sent = autoLoginState.expiryWarningsSent || {};
-  // Thresholds ordered from earliest (7d) to most urgent (1d).
   const crossedUnseen = [];
   for (const thresholdDays of WARNING_THRESHOLDS_DAYS) {
     const key = makePasswordWarningKey(policy.lastUpdatedAt, thresholdDays);
@@ -196,9 +178,6 @@ export function evaluatePasswordWarnings(autoLoginState = {}, now = new Date()) 
   };
 }
 
-/**
- * Resolve notification icon URL safely in both Chrome MV3 and Node tests.
- */
 function getIconUrl() {
   if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function') {
     return chrome.runtime.getURL('assets/icons/icon128.png');
@@ -206,11 +185,6 @@ function getIconUrl() {
   return 'assets/icons/icon128.png';
 }
 
-/**
- * Build a Chrome notification payload for an approaching 42-day password change.
- * @param {{ thresholdDays: number, daysRemaining: number, key: string }} warning
- * @param {Date} [now]
- */
 export function buildPasswordWarningNotification(warning, now = new Date()) {
   const dayWord = warning.daysRemaining === 1 ? 'day' : 'days';
   const urgency = warning.thresholdDays <= 1 ? 'Final warning' : 'Password reminder';
@@ -224,7 +198,7 @@ export function buildPasswordWarningNotification(warning, now = new Date()) {
       type: 'basic',
       iconUrl: getIconUrl(),
       title: 'SSN LMS Password Change Reminder',
-      message: `Your SSN LMS password is estimated to expire in ${warning.daysRemaining} ${dayWord}. Update it on the official LMS before it locks Auto Login.`,
+      message: `Your SSN LMS password is estimated to expire in ${warning.daysRemaining} ${dayWord}. Update it on the official LMS and in extension Settings.`,
       contextMessage: `${urgency} • 42-day cycle estimate`,
       priority: warning.thresholdDays <= 1 ? 2 : 1,
       buttons: [{ title: 'Open LMS' }],
@@ -240,29 +214,28 @@ export function buildPasswordWarningNotification(warning, now = new Date()) {
   };
 }
 
-/**
- * Build a Chrome notification payload when SSN LMS confirms the password expired.
- * @param {'expired_password' | 'password_change_required'} reason
- * @param {Date} [now]
- */
-export function buildPasswordExpiredNotification(reason, now = new Date()) {
+export function buildPasswordExpiredNotification(reason, now = new Date(), failedAttempts = 0) {
   const targetUrl = isTrustedLmsUrl(LMS_CHANGE_PASSWORD_URL)
     ? LMS_CHANGE_PASSWORD_URL
     : LMS_HOME_URL;
 
-  const message =
-    reason === 'password_change_required'
-      ? 'SSN LMS requires you to change your password. Auto Login is paused — click Open LMS to update it manually, then confirm in Settings.'
-      : 'SSN LMS reported your password has expired. Auto Login is paused — change your password on SSN LMS, then update it in Settings.';
+  let message =
+    'SSN LMS reported your password has expired. Auto Login is paused — update your email and password in the extension.';
+  if (reason === 'password_change_required') {
+    message =
+      'SSN LMS requires a password change. Auto Login is paused — change it on SSN LMS, then update your saved credentials.';
+  } else if (failedAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+    message = `Auto Login failed ${failedAttempts} times. Your password is likely expired — click Open LMS or update your email and password in the extension.`;
+  }
 
   return {
     notificationId: `ssn-pwd-expired::${now.getTime()}`,
     options: {
       type: 'basic',
       iconUrl: getIconUrl(),
-      title: 'Update Password — SSN LMS',
+      title: 'Update Email & Password — SSN LMS',
       message,
-      contextMessage: 'Auto Login paused for your security',
+      contextMessage: 'Auto Login paused after failure',
       priority: 2,
       requireInteraction: true,
       buttons: [{ title: 'Open LMS' }],

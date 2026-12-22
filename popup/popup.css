@@ -1055,6 +1055,46 @@ html, body {
   color: var(--text-muted);
 }
 
+.al-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.saved-chip {
+  font-size: 9.5px;
+  font-weight: 750;
+  color: var(--green);
+  background: var(--green-soft);
+  border: 1px solid var(--green-border);
+  padding: 0 6px;
+  border-radius: 999px;
+}
+
+.al-pw-row {
+  display: flex;
+  gap: 6px;
+}
+
+.al-pw-row input {
+  flex: 1;
+}
+
+.al-eye-btn {
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+
+.al-update-alert {
+  background: linear-gradient(180deg, #fff5f5 0%, #fee2e2 100%);
+  border-color: var(--red-border);
+}
+
+.alert-title {
+  color: var(--red);
+}
+
 .al-btn-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -124,15 +124,24 @@
       </div>
 
       <div class="al-scroll">
+        <div id="alUpdateAlertCard" class="al-card al-update-alert hidden">
+          <div class="al-row-title alert-title">Password Expired — Update Required</div>
+          <div id="alUpdateAlertMsg" class="al-row-sub">Auto Login failed 5 times. Please update your email and password below to resume.</div>
+          <div class="al-btn-grid">
+            <button id="alAlertOpenLmsBtn" type="button" class="btn-3d secondary">Open SSN LMS</button>
+            <button id="alAlertFocusBtn" type="button" class="btn-3d primary">Update Below</button>
+          </div>
+        </div>
+
         <div class="al-card al-security-note">
-          <strong>Zero plaintext passwords:</strong> Chrome's native Password Manager stores your password securely. This extension only tracks your email, consent, and 42-day expiry estimate.
+          <strong>Local Storage:</strong> Email &amp; password stay in <code>chrome.storage.local</code> on this device only (never sent to any server or cloud sync; not OS-keychain encrypted).
         </div>
 
         <form id="alForm" class="al-card al-form" novalidate>
           <div class="al-switch-row">
             <div>
               <div class="al-row-title">Enable Auto Login</div>
-              <div class="al-row-sub">Single-submit sign-in on SSN LMS login page</div>
+              <div class="al-row-sub">Stops after 5 failed attempts &amp; prompts update</div>
             </div>
             <label class="switch" aria-label="Enable Auto Login">
               <input id="alEnabledToggle" type="checkbox" />
@@ -142,21 +151,34 @@
 
           <label class="al-consent" for="alConsentCheckbox">
             <input id="alConsentCheckbox" type="checkbox" />
-            <span>I consent to automatic sign-in on <code>lms.ssn.edu.in</code> via Chrome Password Manager. Pauses on wrong/expired password, CAPTCHA, MFA, or SSO.</span>
+            <span>I consent to local Auto Login on <code>lms.ssn.edu.in</code>. It stops after 5 failed attempts or on expired password, CAPTCHA, MFA, or SSO.</span>
           </label>
 
-          <div class="al-fields">
-            <div class="al-field">
-              <label for="alEmailInput">College Email</label>
-              <input id="alEmailInput" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+          <div class="al-field">
+            <label for="alEmailInput">College Email</label>
+            <input id="alEmailInput" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+          </div>
+
+          <div class="al-field">
+            <div class="al-field-head">
+              <label for="alPasswordInput">LMS Password</label>
+              <span id="alSavedPwdChip" class="saved-chip hidden">Saved locally</span>
             </div>
-            <div class="al-field">
-              <label for="alLastDateInput">Last Password Change</label>
-              <input id="alLastDateInput" type="date" />
+            <div class="al-pw-row">
+              <input id="alPasswordInput" type="password" autocomplete="new-password" placeholder="Enter LMS password" />
+              <button id="alTogglePwBtn" type="button" class="btn-3d secondary al-eye-btn">Show</button>
             </div>
           </div>
 
           <div class="al-metrics">
+            <div class="al-metric">
+              <span class="al-metric-lbl">Login Status</span>
+              <span id="alLoginStatusVal" class="al-metric-val">Disabled</span>
+            </div>
+            <div class="al-metric accent">
+              <span class="al-metric-lbl">Failed Attempts</span>
+              <span id="alAttemptsVal" class="al-metric-val">0 / 5</span>
+            </div>
             <div class="al-metric">
               <span class="al-metric-lbl">Last Updated</span>
               <span id="alLastUpdatedVal" class="al-metric-val">Not set</span>
@@ -165,52 +187,23 @@
               <span class="al-metric-lbl">Expected (+42d)</span>
               <span id="alExpectedVal" class="al-metric-val">—</span>
             </div>
-            <div class="al-metric accent">
-              <span class="al-metric-lbl">Days Left (est.)</span>
-              <span id="alDaysLeftVal" class="al-metric-val">—</span>
-            </div>
-            <div class="al-metric">
-              <span class="al-metric-lbl">Login Status</span>
-              <span id="alLoginStatusVal" class="al-metric-val">Disabled</span>
-            </div>
           </div>
 
           <div class="al-progress-wrap">
             <div class="al-progress-bar">
               <div id="alProgressFill" class="al-progress-fill" style="width: 0%;"></div>
             </div>
-            <div id="alPolicyDetail" class="al-progress-note">The 42-day cycle is an estimate — SSN LMS determines actual expiry.</div>
+            <div id="alPolicyDetail" class="al-progress-note">Auto Login pauses on 5 failed attempts and prompts you to update your credentials.</div>
           </div>
 
           <div class="al-btn-grid">
             <button id="alSaveBtn" type="submit" class="btn-3d primary">Save Settings</button>
+            <button id="alPauseBtn" type="button" class="btn-3d secondary">Pause Auto Login</button>
             <button id="alTestBtn" type="button" class="btn-3d secondary">Test Login</button>
-            <button id="alUpdateBtn" type="button" class="btn-3d secondary">Update Credentials</button>
             <button id="alClearBtn" type="button" class="btn-3d danger">Clear</button>
           </div>
-          <button id="alResetLockBtn" type="button" class="btn-3d secondary full-width hidden">Reset Pause Lock</button>
+          <button id="alResetLockBtn" type="button" class="btn-3d secondary full-width hidden">Reset Lock &amp; Retry</button>
         </form>
-
-        <div id="alUpdateDrawer" class="al-card al-drawer hidden">
-          <div class="al-row-title">Secure Password Update</div>
-          <ol class="al-steps">
-            <li>Change your password on official SSN LMS.</li>
-            <li>Update it inside Chrome Password Manager.</li>
-            <li>Confirm below to reset the 42-day timer.</li>
-          </ol>
-          <div class="al-btn-grid">
-            <button id="alOpenLmsPwdBtn" type="button" class="btn-3d secondary">1. Open SSN LMS</button>
-            <button id="alOpenPmBtn" type="button" class="btn-3d secondary">2. Password Manager</button>
-          </div>
-          <label class="al-consent" for="alConfirmCheckbox">
-            <input id="alConfirmCheckbox" type="checkbox" />
-            <span>I confirm my SSN LMS password was changed successfully.</span>
-          </label>
-          <div class="al-btn-grid">
-            <button id="alConfirmBtn" type="button" class="btn-3d primary">Confirm &amp; Reset</button>
-            <button id="alCancelUpdateBtn" type="button" class="btn-3d secondary">Cancel</button>
-          </div>
-        </div>
 
         <div id="alFeedback" class="alert hidden" role="status" aria-live="polite"></div>
       </div>

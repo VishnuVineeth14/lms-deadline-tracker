@@ -61,28 +61,28 @@ const els = {
   filterButtons: Array.from(document.querySelectorAll('.filter-pill')),
   // Auto Login popup controls
   alPolicyBadge: document.getElementById('alPolicyBadge'),
+  alUpdateAlertCard: document.getElementById('alUpdateAlertCard'),
+  alUpdateAlertMsg: document.getElementById('alUpdateAlertMsg'),
+  alAlertOpenLmsBtn: document.getElementById('alAlertOpenLmsBtn'),
+  alAlertFocusBtn: document.getElementById('alAlertFocusBtn'),
   alForm: document.getElementById('alForm'),
   alEnabledToggle: document.getElementById('alEnabledToggle'),
   alConsentCheckbox: document.getElementById('alConsentCheckbox'),
   alEmailInput: document.getElementById('alEmailInput'),
-  alLastDateInput: document.getElementById('alLastDateInput'),
+  alPasswordInput: document.getElementById('alPasswordInput'),
+  alSavedPwdChip: document.getElementById('alSavedPwdChip'),
+  alTogglePwBtn: document.getElementById('alTogglePwBtn'),
+  alLoginStatusVal: document.getElementById('alLoginStatusVal'),
+  alAttemptsVal: document.getElementById('alAttemptsVal'),
   alLastUpdatedVal: document.getElementById('alLastUpdatedVal'),
   alExpectedVal: document.getElementById('alExpectedVal'),
-  alDaysLeftVal: document.getElementById('alDaysLeftVal'),
-  alLoginStatusVal: document.getElementById('alLoginStatusVal'),
   alProgressFill: document.getElementById('alProgressFill'),
   alPolicyDetail: document.getElementById('alPolicyDetail'),
   alSaveBtn: document.getElementById('alSaveBtn'),
+  alPauseBtn: document.getElementById('alPauseBtn'),
   alTestBtn: document.getElementById('alTestBtn'),
-  alUpdateBtn: document.getElementById('alUpdateBtn'),
   alClearBtn: document.getElementById('alClearBtn'),
   alResetLockBtn: document.getElementById('alResetLockBtn'),
-  alUpdateDrawer: document.getElementById('alUpdateDrawer'),
-  alOpenLmsPwdBtn: document.getElementById('alOpenLmsPwdBtn'),
-  alOpenPmBtn: document.getElementById('alOpenPmBtn'),
-  alConfirmCheckbox: document.getElementById('alConfirmCheckbox'),
-  alConfirmBtn: document.getElementById('alConfirmBtn'),
-  alCancelUpdateBtn: document.getElementById('alCancelUpdateBtn'),
   alFeedback: document.getElementById('alFeedback'),
 };
 
@@ -549,13 +549,21 @@ function renderAutoLoginView(al, { syncInputs = true } = {}) {
   if (!al) return;
   state.autoLogin = al;
   const policy = al.passwordPolicy || {};
+  const maxAttempts = al.maxFailedAttempts || 5;
 
   if (syncInputs) {
     els.alEnabledToggle.checked = Boolean(al.enabled);
     els.alConsentCheckbox.checked = Boolean(al.consentGiven);
     els.alEmailInput.value = al.collegeEmail || '';
-    els.alLastDateInput.value = isoToDateInput(al.lastPasswordUpdatedAt);
+    els.alPasswordInput.value = '';
+    els.alPasswordInput.type = 'password';
+    els.alTogglePwBtn.textContent = 'Show';
   }
+
+  els.alSavedPwdChip.classList.toggle('hidden', !al.hasPassword);
+  els.alPasswordInput.placeholder = al.hasPassword
+    ? '•••••••• (leave blank to keep)'
+    : 'Enter LMS password';
 
   const badgeTone = {
     up_to_date: 'completed',
@@ -563,16 +571,13 @@ function renderAutoLoginView(al, { syncInputs = true } = {}) {
     password_expiry_expected: 'overdue',
     password_update_required: 'overdue',
   }[policy.status] || 'upcoming';
-  els.alPolicyBadge.textContent = policy.label || 'Password update required';
+  els.alPolicyBadge.textContent = policy.label || 'Not configured';
   els.alPolicyBadge.className = `status-badge ${badgeTone}`;
 
+  els.alLoginStatusVal.textContent = al.statusLabel || 'Disabled';
+  els.alAttemptsVal.textContent = `${al.failedLoginAttempts || 0} / ${maxAttempts}`;
   els.alLastUpdatedVal.textContent = formatShortDate(policy.lastUpdatedAt) || 'Not set';
   els.alExpectedVal.textContent = formatShortDate(policy.expectedExpiryAt) || '—';
-  els.alDaysLeftVal.textContent =
-    policy.daysRemaining === null || policy.daysRemaining === undefined
-      ? '—'
-      : `${policy.daysRemaining}d`;
-  els.alLoginStatusVal.textContent = al.statusLabel || 'Disabled';
 
   const pct = Number.isFinite(policy.progressPercent) ? policy.progressPercent : 0;
   els.alProgressFill.style.width = `${pct}%`;
@@ -584,12 +589,24 @@ function renderAutoLoginView(al, { syncInputs = true } = {}) {
         : ''
   }`.trim();
   els.alPolicyDetail.textContent =
-    policy.detail || 'The 42-day cycle is an estimate — SSN LMS determines actual expiry.';
+    policy.detail || 'Auto Login stops after 5 failed attempts and prompts you to update your credentials.';
 
-  els.alResetLockBtn.classList.toggle('hidden', !al.autoSubmitPaused);
+  els.alPauseBtn.textContent = al.manualPaused ? 'Resume Auto Login' : 'Pause Auto Login';
+  els.alPauseBtn.className = al.manualPaused ? 'btn-3d primary' : 'btn-3d secondary';
+  els.alPauseBtn.disabled = !al.enabled;
 
-  if (al.autoSubmitPaused) {
-    setAlFeedback(al.lastStatusMessage || 'Auto Login is currently paused.', 'warning');
+  els.alUpdateAlertCard.classList.toggle('hidden', !al.showUpdatePopup);
+  if (al.showUpdatePopup) {
+    els.alUpdateAlertMsg.textContent =
+      al.lastStatusMessage || 'Password expired. Please update your email and password below.';
+  }
+
+  els.alResetLockBtn.classList.toggle('hidden', !al.autoSubmitPaused && (al.failedLoginAttempts || 0) === 0);
+
+  if (al.manualPaused && al.enabled) {
+    setAlFeedback('Auto Login is paused. It will not run until you click Resume Auto Login.', 'info');
+  } else if (al.autoSubmitPaused) {
+    setAlFeedback(al.lastStatusMessage || 'Auto Login is paused.', 'warning');
   } else if (al.loginStatus === 'network_error' || al.loginStatus === 'server_unavailable') {
     setAlFeedback(al.lastStatusMessage || 'Connection error.', 'error');
   }
@@ -607,17 +624,11 @@ async function handleSaveAutoLogin(e) {
   const enabled = els.alEnabledToggle.checked;
   const consentGiven = els.alConsentCheckbox.checked;
   const collegeEmail = els.alEmailInput.value.trim();
-  const rawDate = els.alLastDateInput.value;
+  const password = els.alPasswordInput.value;
 
   if (enabled && !consentGiven) {
     setAlFeedback('Check the consent box before enabling Auto Login.', 'warning');
     return;
-  }
-
-  let lastPasswordUpdatedAt = null;
-  if (rawDate) {
-    const parsed = new Date(`${rawDate}T09:00:00`);
-    if (!Number.isNaN(parsed.getTime())) lastPasswordUpdatedAt = parsed.toISOString();
   }
 
   const res = await sendMessage({
@@ -625,14 +636,14 @@ async function handleSaveAutoLogin(e) {
     enabled,
     consentGiven,
     collegeEmail,
-    lastPasswordUpdatedAt,
+    password,
   });
 
   if (res.ok && res.autoLogin) {
     renderAutoLoginView(res.autoLogin, { syncInputs: true });
     setAlFeedback(
       enabled
-        ? 'Saved! Sign in once on SSN LMS so Chrome Password Manager stores your password.'
+        ? 'Credentials saved locally in chrome.storage.local. Ready for Auto Login!'
         : 'Auto Login settings saved (disabled).',
       'success'
     );
@@ -682,6 +693,23 @@ function bindEvents() {
 
   // Auto Login popup actions
   els.alForm.addEventListener('submit', handleSaveAutoLogin);
+  els.alTogglePwBtn.addEventListener('click', () => {
+    const showing = els.alPasswordInput.type === 'text';
+    els.alPasswordInput.type = showing ? 'password' : 'text';
+    els.alTogglePwBtn.textContent = showing ? 'Show' : 'Hide';
+  });
+  els.alPauseBtn.addEventListener('click', async () => {
+    const res = await sendMessage({ type: 'TOGGLE_PAUSE_AUTO_LOGIN' });
+    if (res.ok && res.autoLogin) {
+      renderAutoLoginView(res.autoLogin, { syncInputs: false });
+      setAlFeedback(
+        res.autoLogin.manualPaused
+          ? 'Auto Login paused — it will not run until you resume.'
+          : 'Auto Login resumed.',
+        'info'
+      );
+    }
+  });
   els.alTestBtn.addEventListener('click', async () => {
     const res = await sendMessage({ type: 'TEST_AUTO_LOGIN' });
     if (res.ok) {
@@ -691,52 +719,28 @@ function bindEvents() {
       setAlFeedback(res.error || 'Auto Login cannot run right now.', 'warning');
     }
   });
-  els.alUpdateBtn.addEventListener('click', () => {
-    els.alUpdateDrawer.classList.toggle('hidden');
-    els.alConfirmCheckbox.checked = false;
-  });
-  els.alCancelUpdateBtn.addEventListener('click', () => {
-    els.alUpdateDrawer.classList.add('hidden');
-    els.alConfirmCheckbox.checked = false;
-  });
-  els.alOpenLmsPwdBtn.addEventListener('click', () => {
+  els.alAlertOpenLmsBtn.addEventListener('click', () => {
     sendMessage({ type: 'OPEN_LMS_PASSWORD_CHANGE' });
   });
-  els.alOpenPmBtn.addEventListener('click', () => {
-    sendMessage({ type: 'OPEN_CHROME_PASSWORD_MANAGER' });
-  });
-  els.alConfirmBtn.addEventListener('click', async () => {
-    if (!els.alConfirmCheckbox.checked) {
-      setAlFeedback('Confirm that you changed your password on SSN LMS first.', 'warning');
-      return;
-    }
-    const res = await sendMessage({ type: 'CONFIRM_PASSWORD_UPDATED', confirmed: true });
-    if (res.ok && res.autoLogin) {
-      els.alUpdateDrawer.classList.add('hidden');
-      els.alConfirmCheckbox.checked = false;
-      renderAutoLoginView(res.autoLogin, { syncInputs: true });
-      setAlFeedback('42-day timer reset! Auto Login is ready.', 'success');
-    } else {
-      setAlFeedback(res.error || 'Could not reset password timer.', 'error');
-    }
+  els.alAlertFocusBtn.addEventListener('click', () => {
+    els.alEmailInput.focus();
   });
   els.alResetLockBtn.addEventListener('click', async () => {
     const res = await sendMessage({ type: 'RESET_AUTO_LOGIN_LOCK' });
     if (res.ok && res.autoLogin) {
       renderAutoLoginView(res.autoLogin, { syncInputs: false });
-      setAlFeedback('Pause lock cleared.', 'info');
+      setAlFeedback('Lock & failed attempt counter reset.', 'info');
     }
   });
   els.alClearBtn.addEventListener('click', async () => {
     const confirmed = window.confirm(
-      'Clear saved college email, consent, and 42-day password metadata?'
+      'Clear saved college email, password, and Auto Login state from local storage?'
     );
     if (!confirmed) return;
     const res = await sendMessage({ type: 'CLEAR_AUTO_LOGIN_CREDENTIALS' });
     if (res.ok && res.autoLogin) {
-      els.alUpdateDrawer.classList.add('hidden');
       renderAutoLoginView(res.autoLogin, { syncInputs: true });
-      setAlFeedback('Auto Login metadata cleared and disabled.', 'info');
+      setAlFeedback('Saved credentials cleared and Auto Login disabled.', 'info');
     }
   });
 }

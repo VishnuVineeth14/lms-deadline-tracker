@@ -1,12 +1,7 @@
 /**
- * Scoped SSN LMS content script for Auto Login & auth-state detection.
+ * Scoped SSN LMS content script for Auto Login, 5-failure expiry detection,
+ * and update-credentials popup modal.
  * Runs exclusively on https://lms.ssn.edu.in/*.
- *
- * SECURITY GUARANTEES:
- * - Never stores, logs, or transmits plaintext passwords to chrome.storage or any server.
- * - Relies exclusively on Chrome's native Password Manager / autofill for credentials.
- * - Never bypasses Cloudflare, CAPTCHA, MFA, or SSO challenges.
- * - Submits at most once per navigation session to prevent account lockout loops.
  */
 
 (() => {
@@ -14,15 +9,14 @@
 
   const SESSION_SUBMIT_KEY = 'ssn_autologin_submitted';
   const BANNER_ID = 'ssn-autologin-status-banner';
+  const MODAL_ID = 'ssn-autologin-update-modal';
 
-  /** Find a visible password input on the page. */
   function findPasswordInputs() {
     return Array.from(document.querySelectorAll('input[type="password"]')).filter(
       (el) => !el.disabled && el.offsetParent !== null
     );
   }
 
-  /** Find the most likely username / college email field inside a login form. */
   function findUsernameInput(form) {
     if (!form) return null;
     const candidates = Array.from(
@@ -36,7 +30,6 @@
     );
   }
 
-  /** Find the primary submit button inside a login form. */
   function findSubmitButton(form) {
     if (!form) return null;
     return (
@@ -46,7 +39,6 @@
     );
   }
 
-  /** Collect visible error/alert banner text without reading any input values. */
   function collectErrorText() {
     const selectors = [
       '.loginerrors',
@@ -67,7 +59,6 @@
     return parts.join(' ').slice(0, 600);
   }
 
-  /** Detect standard CAPTCHA / Cloudflare Turnstile / anti-bot widgets. */
   function detectCaptcha() {
     return Boolean(
       document.querySelector(
@@ -76,7 +67,6 @@
     );
   }
 
-  /** Detect MFA / OTP verification inputs. */
   function detectMfaField() {
     return Array.from(document.querySelectorAll('input')).some((el) =>
       /otp|totp|2fa|mfa|verification|authcode|one-time-code/i.test(
@@ -85,7 +75,6 @@
     );
   }
 
-  /** Detect SSO / OAuth buttons (Google, Microsoft, SAML, etc.). */
   function detectSsoOption() {
     return Array.from(document.querySelectorAll('a, button')).some((el) =>
       /single sign[- ]on|\bsso\b|sign in with (google|microsoft)|oauth|saml|identityprovider/i.test(
@@ -94,7 +83,6 @@
     );
   }
 
-  /** Detect Moodle authenticated session indicators. */
   function detectLoggedIn() {
     return Boolean(
       document.querySelector(
@@ -103,7 +91,6 @@
     );
   }
 
-  /** Build a zero-credential snapshot of the current LMS page. */
   function buildSnapshot() {
     const pwInputs = findPasswordInputs();
     const primaryPw = pwInputs[0] || null;
@@ -132,7 +119,22 @@
     };
   }
 
-  /** Render a clean, dismissible status banner inside the LMS page. */
+  function sendToWorker(payload) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(payload, (res) => {
+          if (chrome.runtime.lastError) {
+            resolve(null);
+            return;
+          }
+          resolve(res || null);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
   function showStatusBanner(message, tone = 'info') {
     const existing = document.getElementById(BANNER_ID);
     if (existing) existing.remove();
@@ -149,7 +151,7 @@
       'position:fixed',
       'top:14px',
       'right:14px',
-      'z-index:2147483647',
+      'z-index:2147483646',
       'max-width:340px',
       `background:${colors.bg}`,
       `border:1px solid ${colors.border}`,
@@ -157,12 +159,12 @@
       'border-radius:10px',
       'padding:10px 32px 10px 12px',
       'font:500 12.5px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
-      'box-shadow:0 8px 24px rgba(15,23,42,0.14)',
+      'box-shadow:0 10px 26px rgba(15,23,42,0.16)',
     ].join(';');
 
-    const strong = document.createElement('div');
-    strong.textContent = 'SSN Assignment Reminder';
-    strong.style.cssText = 'font-weight:700;font-size:11.5px;margin-bottom:2px;opacity:0.9;';
+    const title = document.createElement('div');
+    title.textContent = 'SSN Assignment Reminder';
+    title.style.cssText = 'font-weight:700;font-size:11.5px;margin-bottom:2px;opacity:0.9;';
 
     const body = document.createElement('div');
     body.textContent = message;
@@ -185,118 +187,180 @@
     ].join(';');
     closeBtn.addEventListener('click', () => bar.remove());
 
-    bar.append(strong, body, closeBtn);
+    bar.append(title, body, closeBtn);
     document.body.appendChild(bar);
   }
 
-  /** Safely populate the username/email field without overwriting manual input. */
-  function ensureEmailField(userInput, email) {
-    if (!userInput || !email) return;
-    if (!userInput.getAttribute('autocomplete')) {
-      userInput.setAttribute('autocomplete', 'username');
-    }
-    if (!userInput.value) {
-      userInput.value = email;
-      userInput.dispatchEvent(new Event('input', { bubbles: true }));
-      userInput.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-  }
+  /**
+   * Show an in-page modal prompting the student to update their email & password
+   * after 5 failed login attempts or an LMS expired-password response.
+   */
+  function showUpdateCredentialsModal(message, currentEmail = '') {
+    const existing = document.getElementById(MODAL_ID);
+    if (existing) existing.remove();
 
-  /** Send a message to the extension service worker safely. */
-  function sendToWorker(payload) {
-    return new Promise((resolve) => {
-      try {
-        chrome.runtime.sendMessage(payload, (res) => {
-          if (chrome.runtime.lastError) {
-            resolve(null);
-            return;
-          }
-          resolve(res || null);
-        });
-      } catch {
-        resolve(null);
+    const overlay = document.createElement('div');
+    overlay.id = MODAL_ID;
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:2147483647',
+      'background:rgba(15,23,42,0.52)',
+      'backdrop-filter:blur(3px)',
+      'display:flex',
+      'align-items:center',
+      'justify-content:center',
+      'padding:16px',
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+    ].join(';');
+
+    const card = document.createElement('div');
+    card.style.cssText = [
+      'width:100%',
+      'max-width:380px',
+      'background:#ffffff',
+      'border:1px solid #cbd5e1',
+      'border-radius:14px',
+      'padding:20px',
+      'box-shadow:0 24px 48px rgba(15,23,42,0.28)',
+      'color:#0f172a',
+    ].join(';');
+
+    const heading = document.createElement('h2');
+    heading.textContent = 'Update SSN LMS Credentials';
+    heading.style.cssText = 'margin:0 0 6px;font-size:16px;font-weight:700;color:#b91c1c;';
+
+    const desc = document.createElement('p');
+    desc.textContent = message || 'Your password appears to have expired. Please update your email and password to resume Auto Login.';
+    desc.style.cssText = 'margin:0 0 14px;font-size:12.5px;line-height:1.45;color:#475569;';
+
+    const form = document.createElement('form');
+    form.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+
+    const emailLabel = document.createElement('label');
+    emailLabel.textContent = 'College Email';
+    emailLabel.style.cssText = 'font-size:12px;font-weight:600;color:#334155;';
+
+    const emailInput = document.createElement('input');
+    emailInput.type = 'email';
+    emailInput.value = currentEmail;
+    emailInput.placeholder = 'you@ssn.edu.in';
+    emailInput.required = true;
+    emailInput.style.cssText = 'width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;outline:none;';
+
+    const pwLabel = document.createElement('label');
+    pwLabel.textContent = 'New LMS Password';
+    pwLabel.style.cssText = 'font-size:12px;font-weight:600;color:#334155;';
+
+    const pwWrap = document.createElement('div');
+    pwWrap.style.cssText = 'display:flex;gap:6px;';
+
+    const pwInput = document.createElement('input');
+    pwInput.type = 'password';
+    pwInput.placeholder = 'Enter updated password';
+    pwInput.required = true;
+    pwInput.style.cssText = 'flex:1;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;outline:none;';
+
+    const showBtn = document.createElement('button');
+    showBtn.type = 'button';
+    showBtn.textContent = 'Show';
+    showBtn.style.cssText = 'padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:12px;font-weight:600;cursor:pointer;';
+    showBtn.addEventListener('click', () => {
+      const showing = pwInput.type === 'text';
+      pwInput.type = showing ? 'password' : 'text';
+      showBtn.textContent = showing ? 'Show' : 'Hide';
+    });
+    pwWrap.append(pwInput, showBtn);
+
+    const status = document.createElement('div');
+    status.style.cssText = 'font-size:12px;min-height:16px;color:#b91c1c;';
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'submit';
+    saveBtn.textContent = 'Save & Resume';
+    saveBtn.style.cssText = 'flex:1;padding:9px 12px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;font-size:13px;font-weight:600;cursor:pointer;';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'Close';
+    cancelBtn.style.cssText = 'padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;';
+    cancelBtn.addEventListener('click', () => overlay.remove());
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      saveBtn.disabled = true;
+      status.style.color = '#1e3a8a';
+      status.textContent = 'Saving locally…';
+      const res = await sendToWorker({
+        type: 'UPDATE_AUTO_LOGIN_CREDENTIALS',
+        collegeEmail: emailInput.value.trim(),
+        password: pwInput.value,
+      });
+      saveBtn.disabled = false;
+      if (res && res.ok) {
+        status.style.color = '#15803d';
+        status.textContent = 'Saved locally! Reloading to sign in…';
+        sessionStorage.removeItem(SESSION_SUBMIT_KEY);
+        setTimeout(() => location.reload(), 600);
+      } else {
+        status.style.color = '#b91c1c';
+        status.textContent = (res && res.error) || 'Could not save credentials.';
       }
     });
+
+    btnRow.append(saveBtn, cancelBtn);
+    form.append(emailLabel, emailInput, pwLabel, pwWrap, status, btnRow);
+    card.append(heading, desc, form);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
   }
 
-  /**
-   * Attempt a single login submission using Chrome Password Manager autofill
-   * (or Credential Management API when available). Aborts if the user types manually.
-   */
-  async function attemptSingleAutofillLogin(loginForm, userInput, pwInput, email) {
-    if (!loginForm || !userInput || !pwInput) return;
-
-    // Never auto-submit twice on the same tab navigation.
-    if (sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') {
-      return;
+  function setInputValue(input, value) {
+    if (!input) return;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    if (setter) {
+      setter.call(input, value);
+    } else {
+      input.value = value;
     }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function fillAndSubmitOnce(loginForm, userInput, pwInput, email, password) {
+    if (!loginForm || !userInput || !pwInput) return;
+    if (sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
 
     let userInteracted = false;
     const onInteract = () => { userInteracted = true; };
     userInput.addEventListener('keydown', onInteract, { once: true });
     pwInput.addEventListener('keydown', onInteract, { once: true });
 
-    if (!pwInput.getAttribute('autocomplete')) {
-      pwInput.setAttribute('autocomplete', 'current-password');
+    await new Promise((r) => setTimeout(r, 250));
+    if (userInteracted || sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
+
+    setInputValue(userInput, email);
+    setInputValue(pwInput, password);
+
+    sessionStorage.setItem(SESSION_SUBMIT_KEY, '1');
+    await sendToWorker({ type: 'AUTO_LOGIN_MARK_ATTEMPT' });
+
+    const submitBtn = findSubmitButton(loginForm);
+    if (submitBtn) {
+      submitBtn.click();
+    } else if (typeof loginForm.requestSubmit === 'function') {
+      loginForm.requestSubmit();
+    } else {
+      loginForm.submit();
     }
-    ensureEmailField(userInput, email);
-
-    const submitOnce = async () => {
-      if (userInteracted || sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return true;
-      if (!pwInput.value || pwInput.value.length === 0) return false;
-
-      sessionStorage.setItem(SESSION_SUBMIT_KEY, '1');
-      await sendToWorker({ type: 'AUTO_LOGIN_MARK_ATTEMPT' });
-
-      const submitBtn = findSubmitButton(loginForm);
-      if (submitBtn) {
-        submitBtn.click();
-      } else if (typeof loginForm.requestSubmit === 'function') {
-        loginForm.requestSubmit();
-      } else {
-        loginForm.submit();
-      }
-      return true;
-    };
-
-    // Wait briefly (bounded) for Chrome native Password Manager autofill.
-    const delays = [0, 450, 1000, 1800];
-    for (const delay of delays) {
-      if (delay > 0) {
-        await new Promise((r) => setTimeout(r, delay));
-      }
-      if (userInteracted) return;
-      const done = await submitOnce();
-      if (done) return;
-    }
-
-    // Try Credential Management API if browser supports it and autofill didn't run.
-    if (!userInteracted && navigator.credentials && typeof window.PasswordCredential === 'function') {
-      try {
-        const cred = await navigator.credentials.get({ password: true, mediation: 'optional' });
-        if (cred && cred.type === 'password' && cred.password && !userInteracted) {
-          if (cred.id) ensureEmailField(userInput, cred.id);
-          pwInput.value = cred.password;
-          pwInput.dispatchEvent(new Event('input', { bubbles: true }));
-          await submitOnce();
-          return;
-        }
-      } catch {
-        // Silently fall back to manual Chrome Password Manager guidance.
-      }
-    }
-
-    // If still empty, guide the user cleanly without blocking manual login.
-    showStatusBanner(
-      'Sign in once and click "Save" in Chrome\'s Password Manager prompt to enable automatic sign-in on future visits.',
-      'info'
-    );
   }
 
   async function init() {
     const { snapshot, loginForm, userInput, primaryPw } = buildSnapshot();
 
-    // Clear the single-attempt flag once authenticated so future expired sessions work cleanly.
     if (snapshot.hasLoggedInIndicator && !snapshot.hasPasswordField) {
       sessionStorage.removeItem(SESSION_SUBMIT_KEY);
     }
@@ -304,11 +368,14 @@
     const res = await sendToWorker({ type: 'EVALUATE_LMS_PAGE', snapshot });
     if (!res || !res.ok) return;
 
-    if (res.kind === 'incorrect_password' || res.kind === 'expired_password' || res.kind === 'password_change_required' || res.kind === 'account_locked') {
+    if (res.kind === 'incorrect_password') {
+      // Allow the next retry until 5 total failures are reached.
       sessionStorage.removeItem(SESSION_SUBMIT_KEY);
-      if (res.showBanner && res.message) {
-        showStatusBanner(res.message, 'error');
-      }
+    }
+
+    if (res.showUpdatePopup) {
+      sessionStorage.removeItem(SESSION_SUBMIT_KEY);
+      showUpdateCredentialsModal(res.message, res.collegeEmail || '');
       return;
     }
 
@@ -320,8 +387,16 @@
       return;
     }
 
-    if (res.shouldAutoSubmit && res.collegeEmail && loginForm && userInput && primaryPw) {
-      await attemptSingleAutofillLogin(loginForm, userInput, primaryPw, res.collegeEmail);
+    if (res.kind === 'account_locked') {
+      sessionStorage.removeItem(SESSION_SUBMIT_KEY);
+      if (res.showBanner && res.message) {
+        showStatusBanner(res.message, 'error');
+      }
+      return;
+    }
+
+    if (res.shouldAutoSubmit && res.credentials?.email && res.credentials?.password && loginForm && userInput && primaryPw) {
+      await fillAndSubmitOnce(loginForm, userInput, primaryPw, res.credentials.email, res.credentials.password);
     } else if (res.kind === 'login_page' && res.showBanner && res.message) {
       showStatusBanner(res.message, 'warning');
     }
