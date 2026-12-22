@@ -39,11 +39,19 @@ build/
 *.key
 *.zip
 
-# Environment variables & private secrets
+# Environment variables, credentials & private secrets
 .env
 .env.*
 secrets.*
+secrets/
+credentials*.json
+credentials*.txt
+passwords*.json
+passwords*.txt
 calendar-url*.txt
+*.local.json
+*.local.txt
+*.bak
 
 # Private exported personal calendars (keep sanitized test fixtures!)
 *.ics

@@ -235,7 +235,7 @@
           <strong>Local Storage Disclosure:</strong> Your email and password are saved locally in <code>chrome.storage.local</code> on this device only — never uploaded to any server, never synced to the cloud, and never logged. Note that <code>chrome.storage.local</code> is local file storage (not OS-keychain encrypted), so avoid saving passwords on shared computers and use <strong>Pause</strong> or <strong>Clear Credentials</strong> when needed.
         </div>
 
-        <form id="autoLoginForm" class="prefs-form" novalidate>
+        <form id="autoLoginForm" class="prefs-form" autocomplete="on" novalidate>
           <div class="pref-card">
             <div class="pref-row">
               <div class="pref-meta">
@@ -261,7 +261,7 @@
           <div class="al-inputs-grid">
             <div>
               <label for="collegeEmailInput" class="label">College Email</label>
-              <input id="collegeEmailInput" class="text-field" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+              <input id="collegeEmailInput" name="username" class="text-field" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
             </div>
             <div>
               <div class="label-row">
@@ -269,7 +269,7 @@
                 <span id="savedPwdBadge" class="saved-pwd-pill hidden">Saved locally</span>
               </div>
               <div class="input-row">
-                <input id="lmsPasswordInput" class="text-field" type="password" autocomplete="new-password" placeholder="Enter LMS password" />
+                <input id="lmsPasswordInput" name="password" class="text-field" type="password" autocomplete="current-password" placeholder="Enter LMS password" />
                 <button id="toggleAlPwdBtn" type="button" class="btn-secondary">Show</button>
               </div>
             </div>

@@ -74,8 +74,6 @@ const els = {
   alTogglePwBtn: document.getElementById('alTogglePwBtn'),
   alLoginStatusVal: document.getElementById('alLoginStatusVal'),
   alAttemptsVal: document.getElementById('alAttemptsVal'),
-  alLastUpdatedVal: document.getElementById('alLastUpdatedVal'),
-  alExpectedVal: document.getElementById('alExpectedVal'),
   alProgressFill: document.getElementById('alProgressFill'),
   alPolicyDetail: document.getElementById('alPolicyDetail'),
   alSaveBtn: document.getElementById('alSaveBtn'),
@@ -576,8 +574,6 @@ function renderAutoLoginView(al, { syncInputs = true } = {}) {
 
   els.alLoginStatusVal.textContent = al.statusLabel || 'Disabled';
   els.alAttemptsVal.textContent = `${al.failedLoginAttempts || 0} / ${maxAttempts}`;
-  els.alLastUpdatedVal.textContent = formatShortDate(policy.lastUpdatedAt) || 'Not set';
-  els.alExpectedVal.textContent = formatShortDate(policy.expectedExpiryAt) || '—';
 
   const pct = Number.isFinite(policy.progressPercent) ? policy.progressPercent : 0;
   els.alProgressFill.style.width = `${pct}%`;

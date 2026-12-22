@@ -328,19 +328,50 @@
     }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+    input.dispatchEvent(new Event('blur', { bubbles: true }));
   }
 
+  /**
+   * Ensure browser autofill suggestions work seamlessly when clicked,
+   * and fill/submit once without fighting manual typing.
+   */
   async function fillAndSubmitOnce(loginForm, userInput, pwInput, email, password) {
     if (!loginForm || !userInput || !pwInput) return;
     if (sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
 
-    let userInteracted = false;
-    const onInteract = () => { userInteracted = true; };
-    userInput.addEventListener('keydown', onInteract, { once: true });
-    pwInput.addEventListener('keydown', onInteract, { once: true });
+    // Ensure semantic autocomplete hints so Chrome suggestions populate both fields cleanly.
+    if (!userInput.getAttribute('autocomplete')) userInput.setAttribute('autocomplete', 'username');
+    if (!pwInput.getAttribute('autocomplete')) pwInput.setAttribute('autocomplete', 'current-password');
+
+    let userTypingManually = false;
+    const onKeyDown = (e) => {
+      // Ignore navigation / modifier keys used while picking an autofill suggestion.
+      if (['ArrowDown', 'ArrowUp', 'Tab', 'Enter', 'Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(e.key)) {
+        return;
+      }
+      userTypingManually = true;
+    };
+    userInput.addEventListener('keydown', onKeyDown);
+    pwInput.addEventListener('keydown', onKeyDown);
+
+    // If user clicks a suggestion that fills the email field, mirror password if still empty.
+    const onSuggestionChange = () => {
+      if (sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
+      if (userInput.value && userInput.value.trim().toLowerCase() === email.trim().toLowerCase() && !pwInput.value) {
+        setInputValue(pwInput, password);
+      }
+    };
+    userInput.addEventListener('change', onSuggestionChange);
+    userInput.addEventListener('input', onSuggestionChange);
 
     await new Promise((r) => setTimeout(r, 250));
-    if (userInteracted || sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
+    if (sessionStorage.getItem(SESSION_SUBMIT_KEY) === '1') return;
+
+    // Respect manually typed different email; otherwise fill both saved credentials.
+    if (userTypingManually && userInput.value && userInput.value.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      return;
+    }
 
     setInputValue(userInput, email);
     setInputValue(pwInput, password);
