@@ -10,21 +10,29 @@
   <div class="app">
     <header class="header">
       <div class="brand">
-        <img src="../assets/icons/icon48.png" alt="SSN Assignment Reminder" class="brand-icon" />
+        <div class="brand-icon-wrap">
+          <img src="../assets/icons/icon48.png" alt="SSN Assignment Reminder" class="brand-icon" />
+        </div>
         <div class="brand-text">
           <h1>SSN Assignment Reminder</h1>
           <p id="syncSubtitle" class="subtitle">Loading status…</p>
         </div>
       </div>
       <div class="header-actions">
+        <button id="autoLoginBtn" class="key-pill-btn" type="button" title="Open Auto Login & 42-day password manager" aria-label="Auto Login">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+          </svg>
+          <span>Auto Login</span>
+        </button>
         <button id="syncBtn" class="icon-btn" type="button" title="Sync calendar now" aria-label="Sync calendar now">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <polyline points="21 3 21 9 15 9" />
           </svg>
         </button>
-        <button id="settingsBtn" class="icon-btn" type="button" title="Open settings" aria-label="Open settings">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="settingsBtn" class="icon-btn" type="button" title="Open full settings" aria-label="Open settings">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
           </svg>
@@ -32,71 +40,181 @@
       </div>
     </header>
 
-    <section id="alertBanner" class="alert hidden" role="status" aria-live="polite"></section>
+    <!-- View 1: Assignment Dashboard -->
+    <div id="dashboardView" class="view-panel">
+      <section id="alertBanner" class="alert hidden" role="status" aria-live="polite"></section>
 
-    <section class="stats-grid" aria-label="Assignment summary">
-      <div class="stat-card stat-pending">
-        <span id="statPending" class="stat-value">0</span>
-        <span class="stat-label">Pending</span>
+      <section class="stats-grid" aria-label="Assignment summary">
+        <div class="stat-card stat-pending">
+          <span id="statPending" class="stat-value">0</span>
+          <span class="stat-label">Pending</span>
+        </div>
+        <div class="stat-card stat-today">
+          <span id="statToday" class="stat-value">0</span>
+          <span class="stat-label">Due Today</span>
+        </div>
+        <div class="stat-card stat-completed">
+          <span id="statCompleted" class="stat-value">0</span>
+          <span class="stat-label">Done</span>
+        </div>
+        <div class="stat-card stat-overdue">
+          <span id="statOverdue" class="stat-value">0</span>
+          <span class="stat-label">Overdue</span>
+        </div>
+        <div class="stat-card stat-upcoming">
+          <span id="statUpcoming" class="stat-value">0</span>
+          <span class="stat-label">Upcoming</span>
+        </div>
+      </section>
+
+      <section class="search-controls" aria-label="Search and filter controls">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input id="searchInput" type="search" placeholder="Search title or course…" aria-label="Search assignments" />
+          <button id="clearSearchBtn" type="button" class="clear-search hidden" title="Clear search" aria-label="Clear search">&times;</button>
+        </div>
+
+        <div class="select-row">
+          <select id="courseFilter" aria-label="Filter by course">
+            <option value="all">All courses</option>
+          </select>
+          <select id="deadlineFilter" aria-label="Filter by deadline">
+            <option value="all">Any deadline</option>
+            <option value="today">Due today</option>
+            <option value="24h">Next 24 hours</option>
+            <option value="7d">Next 7 days</option>
+            <option value="overdue">Overdue only</option>
+          </select>
+        </div>
+      </section>
+
+      <nav class="filters" aria-label="Filter by status">
+        <div class="filters-track">
+          <button class="filter-pill active" data-filter="all" type="button">
+            All <span id="countAll" class="pill-count">0</span>
+          </button>
+          <button class="filter-pill" data-filter="pending" type="button">
+            Pending <span id="countPending" class="pill-count">0</span>
+          </button>
+          <button class="filter-pill" data-filter="completed" type="button">
+            Done <span id="countCompleted" class="pill-count">0</span>
+          </button>
+          <button class="filter-pill" data-filter="overdue" type="button">
+            Overdue <span id="countOverdue" class="pill-count">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <main id="assignmentList" class="assignment-list" aria-live="polite"></main>
+    </div>
+
+    <!-- View 2: Secure Auto Login & 42-Day Password Policy -->
+    <section id="autoLoginView" class="view-panel autologin-view hidden" aria-label="Secure Auto Login">
+      <div class="al-topbar">
+        <button id="backToDashboardBtn" type="button" class="btn-back">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          Assignments
+        </button>
+        <span id="alPolicyBadge" class="status-badge upcoming">Password update required</span>
       </div>
-      <div class="stat-card stat-today">
-        <span id="statToday" class="stat-value">0</span>
-        <span class="stat-label">Due Today</span>
-      </div>
-      <div class="stat-card stat-completed">
-        <span id="statCompleted" class="stat-value">0</span>
-        <span class="stat-label">Done</span>
-      </div>
-      <div class="stat-card stat-overdue">
-        <span id="statOverdue" class="stat-value">0</span>
-        <span class="stat-label">Overdue</span>
-      </div>
-      <div class="stat-card stat-upcoming">
-        <span id="statUpcoming" class="stat-value">0</span>
-        <span class="stat-label">Upcoming</span>
+
+      <div class="al-scroll">
+        <div class="al-card al-security-note">
+          <strong>Zero plaintext passwords:</strong> Chrome's native Password Manager stores your password securely. This extension only tracks your email, consent, and 42-day expiry estimate.
+        </div>
+
+        <form id="alForm" class="al-card al-form" novalidate>
+          <div class="al-switch-row">
+            <div>
+              <div class="al-row-title">Enable Auto Login</div>
+              <div class="al-row-sub">Single-submit sign-in on SSN LMS login page</div>
+            </div>
+            <label class="switch" aria-label="Enable Auto Login">
+              <input id="alEnabledToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <label class="al-consent" for="alConsentCheckbox">
+            <input id="alConsentCheckbox" type="checkbox" />
+            <span>I consent to automatic sign-in on <code>lms.ssn.edu.in</code> via Chrome Password Manager. Pauses on wrong/expired password, CAPTCHA, MFA, or SSO.</span>
+          </label>
+
+          <div class="al-fields">
+            <div class="al-field">
+              <label for="alEmailInput">College Email</label>
+              <input id="alEmailInput" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+            </div>
+            <div class="al-field">
+              <label for="alLastDateInput">Last Password Change</label>
+              <input id="alLastDateInput" type="date" />
+            </div>
+          </div>
+
+          <div class="al-metrics">
+            <div class="al-metric">
+              <span class="al-metric-lbl">Last Updated</span>
+              <span id="alLastUpdatedVal" class="al-metric-val">Not set</span>
+            </div>
+            <div class="al-metric">
+              <span class="al-metric-lbl">Expected (+42d)</span>
+              <span id="alExpectedVal" class="al-metric-val">—</span>
+            </div>
+            <div class="al-metric accent">
+              <span class="al-metric-lbl">Days Left (est.)</span>
+              <span id="alDaysLeftVal" class="al-metric-val">—</span>
+            </div>
+            <div class="al-metric">
+              <span class="al-metric-lbl">Login Status</span>
+              <span id="alLoginStatusVal" class="al-metric-val">Disabled</span>
+            </div>
+          </div>
+
+          <div class="al-progress-wrap">
+            <div class="al-progress-bar">
+              <div id="alProgressFill" class="al-progress-fill" style="width: 0%;"></div>
+            </div>
+            <div id="alPolicyDetail" class="al-progress-note">The 42-day cycle is an estimate — SSN LMS determines actual expiry.</div>
+          </div>
+
+          <div class="al-btn-grid">
+            <button id="alSaveBtn" type="submit" class="btn-3d primary">Save Settings</button>
+            <button id="alTestBtn" type="button" class="btn-3d secondary">Test Login</button>
+            <button id="alUpdateBtn" type="button" class="btn-3d secondary">Update Credentials</button>
+            <button id="alClearBtn" type="button" class="btn-3d danger">Clear</button>
+          </div>
+          <button id="alResetLockBtn" type="button" class="btn-3d secondary full-width hidden">Reset Pause Lock</button>
+        </form>
+
+        <div id="alUpdateDrawer" class="al-card al-drawer hidden">
+          <div class="al-row-title">Secure Password Update</div>
+          <ol class="al-steps">
+            <li>Change your password on official SSN LMS.</li>
+            <li>Update it inside Chrome Password Manager.</li>
+            <li>Confirm below to reset the 42-day timer.</li>
+          </ol>
+          <div class="al-btn-grid">
+            <button id="alOpenLmsPwdBtn" type="button" class="btn-3d secondary">1. Open SSN LMS</button>
+            <button id="alOpenPmBtn" type="button" class="btn-3d secondary">2. Password Manager</button>
+          </div>
+          <label class="al-consent" for="alConfirmCheckbox">
+            <input id="alConfirmCheckbox" type="checkbox" />
+            <span>I confirm my SSN LMS password was changed successfully.</span>
+          </label>
+          <div class="al-btn-grid">
+            <button id="alConfirmBtn" type="button" class="btn-3d primary">Confirm &amp; Reset</button>
+            <button id="alCancelUpdateBtn" type="button" class="btn-3d secondary">Cancel</button>
+          </div>
+        </div>
+
+        <div id="alFeedback" class="alert hidden" role="status" aria-live="polite"></div>
       </div>
     </section>
-
-    <section class="search-controls" aria-label="Search and filter controls">
-      <div class="search-box">
-        <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-        <input id="searchInput" type="search" placeholder="Search title or course…" aria-label="Search assignments" />
-        <button id="clearSearchBtn" type="button" class="clear-search hidden" title="Clear search" aria-label="Clear search">&times;</button>
-      </div>
-
-      <div class="select-row">
-        <select id="courseFilter" aria-label="Filter by course">
-          <option value="all">All courses</option>
-        </select>
-        <select id="deadlineFilter" aria-label="Filter by deadline">
-          <option value="all">Any deadline</option>
-          <option value="today">Due today</option>
-          <option value="24h">Next 24 hours</option>
-          <option value="7d">Next 7 days</option>
-          <option value="overdue">Overdue only</option>
-        </select>
-      </div>
-    </section>
-
-    <nav class="filters" aria-label="Filter by status">
-      <button class="filter-pill active" data-filter="all" type="button">
-        All <span id="countAll" class="pill-count">0</span>
-      </button>
-      <button class="filter-pill" data-filter="pending" type="button">
-        Pending <span id="countPending" class="pill-count">0</span>
-      </button>
-      <button class="filter-pill" data-filter="completed" type="button">
-        Completed <span id="countCompleted" class="pill-count">0</span>
-      </button>
-      <button class="filter-pill" data-filter="overdue" type="button">
-        Overdue <span id="countOverdue" class="pill-count">0</span>
-      </button>
-    </nav>
-
-    <main id="assignmentList" class="assignment-list" aria-live="polite"></main>
 
     <footer class="footer">
       <span id="footerSummary">Sorted by nearest deadline</span>
