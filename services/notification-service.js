@@ -20,7 +20,7 @@ const MAX_STORED_TARGETS = 200;
  */
 function resolveIconUrl(iconUrl) {
   if (!iconUrl) return iconUrl;
-  if (/^(https?:|data:|chrome-extension:)/i.test(iconUrl)) return iconUrl;
+  if (/^(https?:|data:|chrome-extension:|moz-extension:|safari-web-extension:)/i.test(iconUrl)) return iconUrl;
   if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function') {
     return chrome.runtime.getURL(iconUrl);
   }
