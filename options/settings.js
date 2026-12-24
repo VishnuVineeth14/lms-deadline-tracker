@@ -5,6 +5,9 @@ const els = {
   headerLiveText: document.getElementById('headerLiveText'),
   configuredBox: document.getElementById('configuredBox'),
   maskedUrlPreview: document.getElementById('maskedUrlPreview'),
+  setupGuideDetails: document.getElementById('setupGuideDetails'),
+  navButtons: Array.from(document.querySelectorAll('.nav-item')),
+  tabPanels: Array.from(document.querySelectorAll('.tab-panel')),
   urlForm: document.getElementById('urlForm'),
   calendarUrlInput: document.getElementById('calendarUrlInput'),
   toggleVisibilityBtn: document.getElementById('toggleVisibilityBtn'),
@@ -215,6 +218,9 @@ function renderState(settingsState, { syncInputs = true } = {}) {
   els.clearBtn.classList.toggle('hidden', !hasUrl);
   els.syncNowBtn.disabled = isBusy || !hasUrl;
   els.maskedUrlPreview.textContent = settingsState?.maskedCalendarUrl || '';
+  if (els.setupGuideDetails && syncInputs) {
+    els.setupGuideDetails.open = !hasUrl;
+  }
 
   if (syncInputs) {
     els.autoSyncToggle.checked = prefs.autoSyncEnabled !== false;
@@ -711,6 +717,35 @@ els.addRuleBtn.addEventListener('click', () => {
   current.push({ id: `rem-${Date.now()}`, minutesBefore: candidateMinutes, enabled: true });
   renderReminderRules(current);
 });
+
+// ---- Tab Navigation (remembers last active tab for this browser session) ----
+const TAB_STORAGE_KEY = 'ssn_settings_active_tab';
+
+function activateTab(tabName) {
+  const valid = new Set(els.tabPanels.map((p) => p.dataset.panel));
+  const next = valid.has(tabName) ? tabName : 'calendar';
+  for (const btn of els.navButtons) {
+    btn.classList.toggle('active', btn.dataset.tab === next);
+  }
+  for (const panel of els.tabPanels) {
+    panel.classList.toggle('active', panel.dataset.panel === next);
+  }
+  try {
+    sessionStorage.setItem(TAB_STORAGE_KEY, next);
+  } catch {
+    // Ignore sessionStorage restrictions.
+  }
+}
+
+for (const btn of els.navButtons) {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+}
+
+try {
+  activateTab(sessionStorage.getItem(TAB_STORAGE_KEY) || 'calendar');
+} catch {
+  activateTab('calendar');
+}
 
 loadState({ syncInputs: true });
 loadAutoLoginState({ syncInputs: true });

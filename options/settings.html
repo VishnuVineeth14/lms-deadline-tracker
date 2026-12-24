@@ -11,10 +11,12 @@
     <header class="header">
       <div class="header-inner">
         <div class="brand">
-          <img src="../assets/icons/icon48.png" alt="SSN Assignment Reminder" class="logo" />
+          <div class="logo-wrap">
+            <img src="../assets/icons/icon48.png" alt="SSN Assignment Reminder" class="logo" />
+          </div>
           <div>
             <h1>SSN Assignment Reminder</h1>
-            <p class="subtitle">Local LMS calendar sync, smart reminders &amp; privacy settings</p>
+            <p class="subtitle">Calendar sync, deadline alerts &amp; Auto Login settings</p>
           </div>
         </div>
         <div id="headerLivePill" class="header-pill">
@@ -24,327 +26,391 @@
       </div>
     </header>
 
-    <main class="container">
-      <section class="card">
-        <div class="section-title-row">
-          <span class="step-num">1</span>
-          <div>
-            <h2>How to Get Your Calendar Export URL</h2>
-            <p class="section-sub">One-time setup from your SSN Moodle LMS account</p>
-          </div>
-        </div>
-        <ol class="steps-grid">
-          <li>Sign in to <strong>lms.ssn.edu.in</strong> and open <strong>Calendar</strong>.</li>
-          <li>Click <strong>Export calendar</strong> at the bottom of the page.</li>
-          <li>Choose <strong>All events</strong> and <strong>Recent and next 60 days</strong>.</li>
-          <li>Click <strong>Get calendar URL</strong> (not <em>Export</em>) and paste it below.</li>
-        </ol>
-      </section>
-
-      <section class="card">
-        <div class="section-title-row">
-          <span class="step-num">2</span>
-          <div>
-            <h2>Private LMS Calendar URL</h2>
-            <p class="section-sub">Stored exclusively in <code>chrome.storage.local</code> on this device</p>
-          </div>
-        </div>
-
-        <div id="configuredBox" class="configured-box hidden">
-          <div class="configured-left">
-            <span class="badge-ok">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              Saved locally
+    <div class="shell">
+      <aside class="sidebar" aria-label="Settings sections">
+        <nav class="nav-list">
+          <button type="button" class="nav-item active" data-tab="calendar">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </span>
-            <span id="maskedUrlPreview" class="masked-preview"></span>
-          </div>
-          <span class="configured-note">Token hidden</span>
+            <span class="nav-text">
+              <strong>Calendar</strong>
+              <small>ICS URL &amp; sync</small>
+            </span>
+          </button>
+
+          <button type="button" class="nav-item" data-tab="reminders">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </span>
+            <span class="nav-text">
+              <strong>Reminders</strong>
+              <small>Auto-sync &amp; alerts</small>
+            </span>
+          </button>
+
+          <button type="button" class="nav-item" data-tab="autologin">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            </span>
+            <span class="nav-text">
+              <strong>Auto Login</strong>
+              <small>LMS credentials</small>
+            </span>
+          </button>
+
+          <button type="button" class="nav-item" data-tab="status">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <span class="nav-text">
+              <strong>Status &amp; Privacy</strong>
+              <small>Diagnostics &amp; safety</small>
+            </span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="mini-pill">Local-only • MV3</div>
+          <span class="mini-host">lms.ssn.edu.in</span>
         </div>
+      </aside>
 
-        <form id="urlForm" class="url-form" novalidate>
-          <label for="calendarUrlInput" class="label">Exported Calendar URL (.ics)</label>
-          <div class="input-row">
-            <input
-              id="calendarUrlInput"
-              type="password"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="https://lms.ssn.edu.in/calendar/export_execute.php?..."
-            />
-            <button id="toggleVisibilityBtn" type="button" class="btn-secondary">Show</button>
-          </div>
-
-          <div class="button-row">
-            <button id="saveSyncBtn" type="submit" class="btn-primary">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-              Save &amp; Sync Now
-            </button>
-            <button id="saveOnlyBtn" type="button" class="btn-secondary">Save URL Only</button>
-            <button id="syncNowBtn" type="button" class="btn-secondary">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-              Sync Now
-            </button>
-            <button id="clearBtn" type="button" class="btn-danger hidden">Remove URL &amp; Data</button>
-          </div>
-        </form>
-
-        <div id="feedbackBanner" class="feedback hidden" role="status" aria-live="polite"></div>
-      </section>
-
-      <section class="card">
-        <div class="section-title-row">
-          <span class="step-num">3</span>
-          <div>
-            <h2>Automatic Sync &amp; Deadline Reminders</h2>
-            <p class="section-sub">Powered by Chrome Alarms — automatically catches up missed syncs after sleep</p>
-          </div>
-        </div>
-
-        <form id="prefsForm" class="prefs-form">
-          <div class="pref-card">
-            <div class="pref-row">
-              <div class="pref-meta">
-                <div class="pref-name">Automatic background sync</div>
-                <div class="pref-desc">Periodically fetch new assignments and deadline changes</div>
+      <main class="content">
+        <!-- TAB 1: Calendar Connection -->
+        <div class="tab-panel active" data-panel="calendar">
+          <section class="card">
+            <div class="card-header-row">
+              <div class="section-title-row no-margin">
+                <span class="step-num">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                </span>
+                <div>
+                  <h2>Private LMS Calendar URL</h2>
+                  <p class="section-sub">Stored in <code>chrome.storage.local</code> on this device only</p>
+                </div>
               </div>
-              <div class="pref-controls">
-                <select id="syncIntervalSelect" class="select-field" aria-label="Auto-sync interval">
-                  <option value="5">Every 5 min</option>
-                  <option value="10">Every 10 min</option>
-                  <option value="15" selected>Every 15 min</option>
-                  <option value="30">Every 30 min</option>
-                  <option value="60">Every 60 min</option>
-                </select>
-                <label class="switch" aria-label="Enable automatic background sync">
-                  <input id="autoSyncToggle" type="checkbox" checked />
-                  <span class="slider"></span>
-                </label>
+              <span id="statusBadge" class="status-pill idle">Not configured</span>
+            </div>
+
+            <div id="configuredBox" class="configured-box hidden">
+              <div class="configured-left">
+                <span class="badge-ok">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  Saved locally
+                </span>
+                <span id="maskedUrlPreview" class="masked-preview"></span>
               </div>
+              <span class="configured-note">Token hidden</span>
             </div>
 
-            <div class="pref-divider"></div>
-
-            <div class="pref-row">
-              <div class="pref-meta">
-                <div class="pref-name">Desktop deadline notifications</div>
-                <div class="pref-desc">Show clickable desktop banners before upcoming deadlines</div>
-              </div>
-              <label class="switch" aria-label="Enable desktop deadline notifications">
-                <input id="notificationsToggle" type="checkbox" checked />
-                <span class="slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <div class="rules-section">
-            <div class="rules-header">
-              <div>
-                <div class="rules-title">Reminder timing before deadline</div>
-                <div class="pref-desc">Each reminder fires at most once per assignment deadline version</div>
-              </div>
-              <button id="addRuleBtn" type="button" class="btn-small">+ Add Reminder</button>
-            </div>
-            <div id="reminderRulesList" class="rules-list"></div>
-          </div>
-
-          <div class="button-row">
-            <button id="savePrefsBtn" type="submit" class="btn-primary">Save Preferences</button>
-            <button id="checkRemindersBtn" type="button" class="btn-secondary">Check Reminders Now</button>
-            <button id="testNotifBtn" type="button" class="btn-secondary">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              Send Test Notification
-            </button>
-          </div>
-        </form>
-
-        <div id="prefsFeedback" class="feedback hidden" role="status" aria-live="polite"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-header-row">
-          <div class="section-title-row no-margin">
-            <span class="step-num">4</span>
-            <div>
-              <h2>Synchronization Status</h2>
-              <p class="section-sub">Updates live in real time whenever background sync runs</p>
-            </div>
-          </div>
-          <span id="statusBadge" class="status-pill idle">Not configured</span>
-        </div>
-
-        <dl class="diag-grid">
-          <div class="diag-item">
-            <dt>Last successful sync</dt>
-            <dd id="diagLastSuccess">Never synced</dd>
-          </div>
-          <div class="diag-item">
-            <dt>Next auto-sync</dt>
-            <dd id="diagNextAutoSync">Not scheduled</dd>
-          </div>
-          <div class="diag-item">
-            <dt>Next reminder</dt>
-            <dd id="diagNextReminder">None scheduled</dd>
-          </div>
-          <div class="diag-item">
-            <dt>Last attempt</dt>
-            <dd id="diagLastAttempt">Never</dd>
-          </div>
-          <div class="diag-item accent-blue">
-            <dt>Events parsed</dt>
-            <dd id="diagTotalEvents">0</dd>
-          </div>
-          <div class="diag-item accent-green">
-            <dt>Assignments detected</dt>
-            <dd id="diagAssignments">0</dd>
-          </div>
-          <div class="diag-item">
-            <dt>Non-assignments skipped</dt>
-            <dd id="diagSkipped">0</dd>
-          </div>
-          <div class="diag-item">
-            <dt>Last sync changes</dt>
-            <dd id="diagDelta" class="delta-chips">
-              <span class="delta-chip add">+0 new</span>
-              <span class="delta-chip upd">~0 upd</span>
-              <span class="delta-chip del">-0 del</span>
-            </dd>
-          </div>
-        </dl>
-
-        <div id="errorDetail" class="feedback error hidden"></div>
-      </section>
-
-      <section class="card" id="autoLoginCard">
-        <div class="card-header-row">
-          <div class="section-title-row no-margin">
-            <span class="step-num">5</span>
-            <div>
-              <h2>Secure LMS Auto Login</h2>
-              <p class="section-sub">Local auto sign-in with 5-attempt expiry detection &amp; pause control</p>
-            </div>
-          </div>
-          <span id="pwdPolicyBadge" class="status-pill idle">Not configured</span>
-        </div>
-
-        <div id="alUpdateAlertBox" class="feedback error hidden" style="margin-top:0;margin-bottom:14px;">
-          <strong>Password Expired — Update Required:</strong>
-          <span id="alUpdateAlertText">Auto Login failed 5 times. Please update your email and password below to resume.</span>
-        </div>
-
-        <div class="security-callout">
-          <strong>Local Storage Disclosure:</strong> Your email and password are saved locally in <code>chrome.storage.local</code> on this device only — never uploaded to any server, never synced to the cloud, and never logged. Note that <code>chrome.storage.local</code> is local file storage (not OS-keychain encrypted), so avoid saving passwords on shared computers and use <strong>Pause</strong> or <strong>Clear Credentials</strong> when needed.
-        </div>
-
-        <form id="autoLoginForm" class="prefs-form" autocomplete="on" novalidate>
-          <div class="pref-card">
-            <div class="pref-row">
-              <div class="pref-meta">
-                <div class="pref-name">Enable Auto Login on SSN LMS</div>
-                <div class="pref-desc">Stops automatically after 5 failed attempts and prompts you to update your password</div>
-              </div>
-              <label class="switch" aria-label="Enable Auto Login">
-                <input id="autoLoginToggle" type="checkbox" />
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="pref-divider"></div>
-
-            <div class="pref-row">
-              <label class="consent-row" for="autoLoginConsent">
-                <input id="autoLoginConsent" type="checkbox" />
-                <span>I consent to saving my SSN LMS credentials in <code>chrome.storage.local</code> on this device for automatic sign-in on <code>https://lms.ssn.edu.in/</code>. It stops after 5 failed attempts or on expired password, CAPTCHA, MFA, or SSO challenges.</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="al-inputs-grid">
-            <div>
-              <label for="collegeEmailInput" class="label">College Email</label>
-              <input id="collegeEmailInput" name="username" class="text-field" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
-            </div>
-            <div>
-              <div class="label-row">
-                <label for="lmsPasswordInput" class="label">LMS Password</label>
-                <span id="savedPwdBadge" class="saved-pwd-pill hidden">Saved locally</span>
-              </div>
+            <form id="urlForm" class="url-form" novalidate>
+              <label for="calendarUrlInput" class="label">Exported Calendar URL (.ics)</label>
               <div class="input-row">
-                <input id="lmsPasswordInput" name="password" class="text-field" type="password" autocomplete="current-password" placeholder="Enter LMS password" />
-                <button id="toggleAlPwdBtn" type="button" class="btn-secondary">Show</button>
+                <input
+                  id="calendarUrlInput"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="https://lms.ssn.edu.in/calendar/export_execute.php?..."
+                />
+                <button id="toggleVisibilityBtn" type="button" class="btn-secondary">Show</button>
+              </div>
+
+              <div class="button-row">
+                <button id="saveSyncBtn" type="submit" class="btn-primary">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  Save &amp; Sync Now
+                </button>
+                <button id="saveOnlyBtn" type="button" class="btn-secondary">Save URL Only</button>
+                <button id="syncNowBtn" type="button" class="btn-secondary">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                  Sync Now
+                </button>
+                <button id="clearBtn" type="button" class="btn-danger hidden">Remove URL &amp; Data</button>
+              </div>
+            </form>
+
+            <div id="feedbackBanner" class="feedback hidden" role="status" aria-live="polite"></div>
+
+            <details id="setupGuideDetails" class="guide-drawer">
+              <summary>How to get your SSN LMS calendar export URL</summary>
+              <ol class="steps-grid">
+                <li>Open <strong>lms.ssn.edu.in</strong> → <strong>Calendar</strong>.</li>
+                <li>Click <strong>Export calendar</strong> at bottom.</li>
+                <li>Pick <strong>All events</strong> + <strong>Recent &amp; next 60 days</strong>.</li>
+                <li>Click <strong>Get calendar URL</strong> (not <em>Export</em>).</li>
+              </ol>
+            </details>
+          </section>
+        </div>
+
+        <!-- TAB 2: Auto-Sync & Reminders -->
+        <div class="tab-panel" data-panel="reminders">
+          <section class="card">
+            <div class="section-title-row">
+              <span class="step-num">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </span>
+              <div>
+                <h2>Automatic Sync &amp; Deadline Reminders</h2>
+                <p class="section-sub">Runs in the background and catches up automatically after sleep</p>
               </div>
             </div>
-          </div>
 
-          <dl class="diag-grid">
-            <div class="diag-item">
-              <dt>Current login status</dt>
-              <dd id="alLoginStatus">Disabled</dd>
-            </div>
-            <div class="diag-item accent-blue">
-              <dt>Failed attempts</dt>
-              <dd id="alFailedAttempts">0 / 5</dd>
-            </div>
-            <div class="diag-item">
-              <dt>Last password update</dt>
-              <dd id="alLastUpdated">Not recorded</dd>
-            </div>
-            <div class="diag-item">
-              <dt>Expected change (+42d)</dt>
-              <dd id="alExpectedExpiry">Not set</dd>
-            </div>
-          </dl>
+            <form id="prefsForm" class="prefs-form">
+              <div class="pref-card">
+                <div class="pref-row">
+                  <div class="pref-meta">
+                    <div class="pref-name">Automatic background sync</div>
+                    <div class="pref-desc">Fetch new assignments and deadline changes</div>
+                  </div>
+                  <div class="pref-controls">
+                    <select id="syncIntervalSelect" class="select-field" aria-label="Auto-sync interval">
+                      <option value="5">Every 5 min</option>
+                      <option value="10">Every 10 min</option>
+                      <option value="15" selected>Every 15 min</option>
+                      <option value="30">Every 30 min</option>
+                      <option value="60">Every 60 min</option>
+                    </select>
+                    <label class="switch" aria-label="Enable automatic background sync">
+                      <input id="autoSyncToggle" type="checkbox" checked />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                </div>
 
-          <div class="pwd-progress-wrap">
-            <div class="pwd-progress-bar">
-              <div id="alProgressFill" class="pwd-progress-fill" style="width: 0%;"></div>
-            </div>
-            <p id="alPolicyDetail" class="pwd-progress-note">Auto Login pauses after 5 failed attempts and prompts you to update your email and password.</p>
-          </div>
+                <div class="pref-divider"></div>
 
-          <div id="alStatusNote" class="feedback hidden" role="status" aria-live="polite"></div>
+                <div class="pref-row">
+                  <div class="pref-meta">
+                    <div class="pref-name">Desktop deadline notifications</div>
+                    <div class="pref-desc">Show clickable desktop banners before due dates</div>
+                  </div>
+                  <label class="switch" aria-label="Enable desktop deadline notifications">
+                    <input id="notificationsToggle" type="checkbox" checked />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
 
-          <div class="button-row">
-            <button id="saveAutoLoginBtn" type="submit" class="btn-primary">Save Auto Login Settings</button>
-            <button id="pauseAutoLoginBtn" type="button" class="btn-secondary">Pause Auto Login</button>
-            <button id="testLoginBtn" type="button" class="btn-secondary">Test Login</button>
-            <button id="resetLockBtn" type="button" class="btn-secondary hidden">Reset Lock &amp; Retry</button>
-            <button id="clearCredsBtn" type="button" class="btn-danger">Clear Credentials</button>
-          </div>
-        </form>
+              <div class="rules-section">
+                <div class="rules-header">
+                  <div>
+                    <div class="rules-title">Reminder timing before deadline</div>
+                    <div class="pref-desc">Fires once per assignment deadline version</div>
+                  </div>
+                  <button id="addRuleBtn" type="button" class="btn-small">+ Add Reminder</button>
+                </div>
+                <div id="reminderRulesList" class="rules-list"></div>
+              </div>
 
-        <div id="autoLoginFeedback" class="feedback hidden" role="status" aria-live="polite"></div>
-      </section>
+              <div class="button-row">
+                <button id="savePrefsBtn" type="submit" class="btn-primary">Save Preferences</button>
+                <button id="checkRemindersBtn" type="button" class="btn-secondary">Check Reminders Now</button>
+                <button id="testNotifBtn" type="button" class="btn-secondary">Send Test Notification</button>
+              </div>
+            </form>
 
-      <section class="card privacy-card">
-        <div class="section-title-row">
-          <span class="step-num shield">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </span>
-          <div>
-            <h2>Privacy &amp; Security</h2>
-            <p class="section-sub">Engineered for zero external data sharing</p>
-          </div>
+            <div id="prefsFeedback" class="feedback hidden" role="status" aria-live="polite"></div>
+          </section>
         </div>
-        <div class="privacy-grid">
-          <div class="privacy-item">
-            <strong>Local-only storage</strong>
-            <span>All data &amp; tokens stay in <code>chrome.storage.local</code> — never cloud-synced or logged.</span>
-          </div>
-          <div class="privacy-item">
-            <strong>No passwords stored</strong>
-            <span>Uses only Moodle's read-only calendar export URL. Never asks for your LMS login.</span>
-          </div>
-          <div class="privacy-item">
-            <strong>Zero external servers</strong>
-            <span>No backends, analytics, trackers, or third-party CDN scripts anywhere.</span>
-          </div>
-          <div class="privacy-item">
-            <strong>Minimal permissions</strong>
-            <span>Host access and clickable links are restricted strictly to <code>lms.ssn.edu.in</code>.</span>
-          </div>
+
+        <!-- TAB 3: Secure Auto Login -->
+        <div class="tab-panel" data-panel="autologin">
+          <section class="card" id="autoLoginCard">
+            <div class="card-header-row">
+              <div class="section-title-row no-margin">
+                <span class="step-num">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+                </span>
+                <div>
+                  <h2>Secure LMS Auto Login</h2>
+                  <p class="section-sub">Local auto sign-in with 5-attempt expiry lock &amp; pause control</p>
+                </div>
+              </div>
+              <span id="pwdPolicyBadge" class="status-pill idle">Not configured</span>
+            </div>
+
+            <div id="alUpdateAlertBox" class="feedback error hidden" style="margin-top:0;margin-bottom:14px;">
+              <strong>Password Expired — Update Required:</strong>
+              <span id="alUpdateAlertText">Auto Login failed 5 times. Please update your email and password below to resume.</span>
+            </div>
+
+            <div class="security-callout">
+              <strong>Local Storage:</strong> Saved in <code>chrome.storage.local</code> on this device only (never sent to servers or cloud sync; not OS-keychain encrypted). Avoid on shared computers.
+            </div>
+
+            <form id="autoLoginForm" class="prefs-form" autocomplete="on" novalidate>
+              <div class="pref-card">
+                <div class="pref-row">
+                  <div class="pref-meta">
+                    <div class="pref-name">Enable Auto Login on SSN LMS</div>
+                    <div class="pref-desc">Stops after 5 failed attempts and prompts to update</div>
+                  </div>
+                  <label class="switch" aria-label="Enable Auto Login">
+                    <input id="autoLoginToggle" type="checkbox" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="pref-divider"></div>
+
+                <div class="pref-row">
+                  <label class="consent-row" for="autoLoginConsent">
+                    <input id="autoLoginConsent" type="checkbox" />
+                    <span>I consent to local Auto Login on <code>https://lms.ssn.edu.in/</code>. Pauses automatically on 5 failures, expired password, CAPTCHA, MFA, or SSO.</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="al-inputs-grid">
+                <div>
+                  <label for="collegeEmailInput" class="label">College Email</label>
+                  <input id="collegeEmailInput" name="username" class="text-field" type="email" autocomplete="username" placeholder="you@ssn.edu.in" />
+                </div>
+                <div>
+                  <div class="label-row">
+                    <label for="lmsPasswordInput" class="label">LMS Password</label>
+                    <span id="savedPwdBadge" class="saved-pwd-pill hidden">Saved locally</span>
+                  </div>
+                  <div class="input-row">
+                    <input id="lmsPasswordInput" name="password" class="text-field" type="password" autocomplete="current-password" placeholder="Enter LMS password" />
+                    <button id="toggleAlPwdBtn" type="button" class="btn-secondary">Show</button>
+                  </div>
+                </div>
+              </div>
+
+              <dl class="diag-grid">
+                <div class="diag-item">
+                  <dt>Login status</dt>
+                  <dd id="alLoginStatus">Disabled</dd>
+                </div>
+                <div class="diag-item accent-blue">
+                  <dt>Failed attempts</dt>
+                  <dd id="alFailedAttempts">0 / 5</dd>
+                </div>
+                <div class="diag-item">
+                  <dt>Last updated</dt>
+                  <dd id="alLastUpdated">Not recorded</dd>
+                </div>
+                <div class="diag-item">
+                  <dt>Expected (+42d)</dt>
+                  <dd id="alExpectedExpiry">Not set</dd>
+                </div>
+              </dl>
+
+              <div class="pwd-progress-wrap">
+                <div class="pwd-progress-bar">
+                  <div id="alProgressFill" class="pwd-progress-fill" style="width: 0%;"></div>
+                </div>
+                <p id="alPolicyDetail" class="pwd-progress-note">Auto Login pauses after 5 failed attempts and prompts you to update your email and password.</p>
+              </div>
+
+              <div id="alStatusNote" class="feedback hidden" role="status" aria-live="polite"></div>
+
+              <div class="button-row">
+                <button id="saveAutoLoginBtn" type="submit" class="btn-primary">Save Settings</button>
+                <button id="pauseAutoLoginBtn" type="button" class="btn-secondary">Pause Auto Login</button>
+                <button id="testLoginBtn" type="button" class="btn-secondary">Test Login</button>
+                <button id="resetLockBtn" type="button" class="btn-secondary hidden">Reset Lock &amp; Retry</button>
+                <button id="clearCredsBtn" type="button" class="btn-danger">Clear Credentials</button>
+              </div>
+            </form>
+
+            <div id="autoLoginFeedback" class="feedback hidden" role="status" aria-live="polite"></div>
+          </section>
         </div>
-      </section>
-    </main>
+
+        <!-- TAB 4: Status & Privacy -->
+        <div class="tab-panel" data-panel="status">
+          <section class="card">
+            <div class="card-header-row">
+              <div class="section-title-row no-margin">
+                <span class="step-num">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <div>
+                  <h2>Synchronization Status</h2>
+                  <p class="section-sub">Updates live in real time whenever background sync runs</p>
+                </div>
+              </div>
+            </div>
+
+            <dl class="diag-grid">
+              <div class="diag-item">
+                <dt>Last successful sync</dt>
+                <dd id="diagLastSuccess">Never synced</dd>
+              </div>
+              <div class="diag-item">
+                <dt>Next auto-sync</dt>
+                <dd id="diagNextAutoSync">Not scheduled</dd>
+              </div>
+              <div class="diag-item">
+                <dt>Next reminder</dt>
+                <dd id="diagNextReminder">None scheduled</dd>
+              </div>
+              <div class="diag-item">
+                <dt>Last attempt</dt>
+                <dd id="diagLastAttempt">Never</dd>
+              </div>
+              <div class="diag-item accent-blue">
+                <dt>Events parsed</dt>
+                <dd id="diagTotalEvents">0</dd>
+              </div>
+              <div class="diag-item accent-green">
+                <dt>Assignments detected</dt>
+                <dd id="diagAssignments">0</dd>
+              </div>
+              <div class="diag-item">
+                <dt>Non-assignments skipped</dt>
+                <dd id="diagSkipped">0</dd>
+              </div>
+              <div class="diag-item">
+                <dt>Last sync changes</dt>
+                <dd id="diagDelta" class="delta-chips">
+                  <span class="delta-chip add">+0 new</span>
+                  <span class="delta-chip upd">~0 upd</span>
+                  <span class="delta-chip del">-0 del</span>
+                </dd>
+              </div>
+            </dl>
+
+            <div id="errorDetail" class="feedback error hidden"></div>
+          </section>
+
+          <section class="card privacy-card">
+            <div class="section-title-row">
+              <span class="step-num shield">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <div>
+                <h2>Privacy &amp; Security</h2>
+                <p class="section-sub">Engineered for zero external data sharing</p>
+              </div>
+            </div>
+            <div class="privacy-grid">
+              <div class="privacy-item">
+                <strong>Local-only storage</strong>
+                <span>All data stays in <code>chrome.storage.local</code> — never cloud-synced or logged.</span>
+              </div>
+              <div class="privacy-item">
+                <strong>Zero external servers</strong>
+                <span>No backends, analytics, trackers, or third-party CDN scripts anywhere.</span>
+              </div>
+              <div class="privacy-item">
+                <strong>Masked tokens</strong>
+                <span>ICS auth tokens are hidden in Settings and redacted from all error text.</span>
+              </div>
+              <div class="privacy-item">
+                <strong>Minimal permissions</strong>
+                <span>Host access and links are restricted strictly to <code>lms.ssn.edu.in</code>.</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
   </div>
 
   <script type="module" src="settings.js"></script>
